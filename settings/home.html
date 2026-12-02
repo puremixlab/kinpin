@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Kinpin 跟踪已有 ENS 与 IPNS 站点，固定网页和图片，核验后再切换到新版本。">
-  <title>Kinpin · IPFS 站点托管</title>
+  <meta name="theme-color" content="#f4f6ef">
+  <meta name="description" content="Kinpin 固定已发布的 ENS 或 IPNS 站点。文章和站内图片随整站保存，核验通过后再切换到新版本。">
+  <title>Kinpin · IPFS 站点固定</title>
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/home.css">
   <script src="/home.js" defer></script>
@@ -15,57 +16,70 @@
     <div class="container topbar-inner">
       <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
       <nav class="header-nav" aria-label="服务介绍">
-        <a href="#versions">版本托管</a>
+        <a href="#verification">如何固定</a>
+        <a href="#versions">版本与地址</a>
         <a href="#workflow">接入指南</a>
         <a href="#faq">常见问题</a>
       </nav>
-      <a class="button header-action" href="/console">打开工作台 <span aria-hidden="true">↗</span></a>
+      <div class="header-actions">
+        <a class="button header-action" href="/console">打开工作台 <span aria-hidden="true">↗</span></a>
+        <details class="mobile-menu">
+          <summary aria-label="页面导航"><span class="menu-icon" aria-hidden="true"></span></summary>
+          <nav aria-label="移动端导航">
+            <a href="#verification">如何固定</a>
+            <a href="#versions">版本与地址</a>
+            <a href="#workflow">接入指南</a>
+            <a href="#faq">常见问题</a>
+          </nav>
+        </details>
+      </div>
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="product-hero" aria-labelledby="hero-title">
       <div class="container">
         <div class="product-intro">
           <div class="product-title-row">
-            <h1 id="hero-title">IPFS 站点托管</h1>
-            <p class="product-sources">接入来源 <strong>ENS / IPNS</strong></p>
+            <h1 id="hero-title">IPFS 站点固定</h1>
+            <p class="product-sources"><span>发布来源</span> <strong>ENS</strong> <strong>IPNS</strong></p>
           </div>
-          <p class="product-lead">把已发布的文章和图片一同固定在在线节点。<strong>新版核验通过，读者沿用原托管链接。</strong></p>
+          <p class="product-lead">把文章和站内图片一起固定到在线的 <span class="keep-together">IPFS 节点。</span><br class="desktop-break"><strong>新版核验通过后再切换</strong>，读者继续用同一个托管链接。</p>
           <div class="hero-actions">
             <a class="button" href="/activate">开通站点 <span aria-hidden="true">↗</span></a>
-            <a class="button secondary" href="#workflow">查看接入指南 <span aria-hidden="true">↓</span></a>
+            <a class="button secondary" href="#workflow">查看接入流程 <span aria-hidden="true">↓</span></a>
           </div>
-          <p class="product-note">钱包签名登录，使用开通码接入。</p>
+          <p class="product-note">用钱包签名登录，凭开通码登记站点。</p>
         </div>
 
         <section class="product-preview" aria-labelledby="product-console-title">
           <div class="preview-workspace">
-            <div class="preview-sidebar">
+            <aside class="preview-sidebar">
               <div class="preview-brand"><span class="brand-mark" aria-hidden="true"></span>Kinpin</div>
-              <nav class="preview-navigation" aria-label="工作台示例">
-                <a href="/console"><span aria-hidden="true">⊞</span>概览</a>
-                <a href="/console/sites" class="preview-selected"><span aria-hidden="true">▤</span>站点</a>
-                <a href="/console/access"><span aria-hidden="true">◇</span>访问与开通</a>
+              <nav class="preview-navigation" aria-label="工作台预览">
+                <a href="/console">概览</a>
+                <a href="/console/sites" class="preview-selected">站点</a>
+                <a href="/console/access">访问与开通</a>
               </nav>
-            </div>
+            </aside>
             <div class="product-console">
               <header class="product-console-heading">
                 <div>
                   <p class="preview-caption">工作台预览</p>
-                  <h2 id="product-console-title">站点</h2>
+                  <h2 id="product-console-title">托管站点</h2>
                 </div>
                 <a class="button compact preview-action" href="/activate"><span aria-hidden="true">+</span> 登记站点</a>
               </header>
               <div class="preview-toolbar">
-                <div class="preview-filters" role="group" aria-label="按核验状态筛选示例站点" hidden>
+                <div class="preview-filters" role="group" aria-label="筛选示例站点" hidden>
                   <button type="button" aria-pressed="true" aria-controls="preview-sites" data-preview-filter="all">全部</button>
                   <button type="button" aria-pressed="false" aria-controls="preview-sites" data-preview-filter="ready">已核验</button>
+                  <button type="button" aria-pressed="false" aria-controls="preview-sites" data-preview-filter="syncing">核验中</button>
                 </div>
                 <p class="preview-count" role="status">3 个示例站点</p>
               </div>
               <table class="resource-table product-table" id="preview-sites" aria-label="托管站点示例">
-                <thead><tr><th scope="col">站点名称</th><th scope="col">发布来源</th><th scope="col">核验状态</th><th scope="col">访问入口</th></tr></thead>
+                <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">核验状态</th><th scope="col">访问入口</th></tr></thead>
                 <tbody>
                   <tr data-state="ready">
                     <th scope="row">Puremix</th>
@@ -74,16 +88,16 @@
                     <td data-label="访问入口"><a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">puremix.ethna.me <span aria-hidden="true">↗</span></a></td>
                   </tr>
                   <tr data-state="syncing">
-                    <th scope="row">设计手记</th>
-                    <td data-label="发布来源"><code>IPNS</code></td>
-                    <td data-label="核验状态"><span class="status" data-state="syncing">检查新版</span></td>
-                    <td data-label="访问入口">继续提供已核验版本</td>
+                    <th scope="row">阅读手记</th>
+                    <td data-label="发布来源">原生 IPNS</td>
+                    <td data-label="核验状态"><span class="status" data-state="syncing">核验中</span></td>
+                    <td data-label="访问入口">当前快照可访问</td>
                   </tr>
                   <tr data-state="ready">
                     <th scope="row">版本档案</th>
-                    <td data-label="发布来源"><code>ENS</code></td>
+                    <td data-label="发布来源">原生 IPNS</td>
                     <td data-label="核验状态"><span class="status" data-state="ready">已核验</span></td>
-                    <td data-label="访问入口">保留快照地址</td>
+                    <td data-label="访问入口">保留历史快照</td>
                   </tr>
                 </tbody>
               </table>
@@ -93,44 +107,128 @@
       </div>
     </section>
 
-    <section class="container release-section" id="versions" aria-labelledby="versions-title">
-      <div>
-        <h2 id="versions-title">读者继续用原来的链接</h2>
-        <p class="hint">上线后，托管网址指向当前快照。适用的 <code>.eth</code> 站点也可以通过设置，让原来的 ethna.me 入口读取已核验版本。</p>
+    <section class="container page-section" id="verification" aria-labelledby="verification-title">
+      <div class="section-intro">
+        <h2 id="verification-title">先核验，再上线</h2>
+        <p>Kinpin 发现新的 CID 后，会固定整站、检查数据块，并从服务器上试读首页。核验期间，访客仍可打开当前快照。</p>
       </div>
-      <dl class="release-sequence">
-        <div><dt>当前快照</dt><dd>整站核验通过，网页和站内资源可访问。</dd></div>
-        <div><dt>本次发布</dt><dd>检查新 CID，下载数据并读取首页。</dd></div>
-        <div><dt>核验完成</dt><dd>托管网址切到新快照，历史版本仍可打开。</dd></div>
+
+      <div class="verification-board" role="group" aria-label="一次更新的核验示例">
+        <div class="verification-header">
+          <div><strong>Puremix</strong> <code>puremix.eth</code></div>
+          <span>发布示例</span>
+        </div>
+        <div class="verification-versions">
+          <section class="verification-card" aria-labelledby="current-version-title">
+            <header>
+              <h3 id="current-version-title">当前快照</h3>
+              <span class="status" data-state="ready">已核验</span>
+            </header>
+            <code class="example-cid">bafy&hellip;x7qm</code>
+            <p>网页和站内资源已完整固定，托管网址正在提供此版本。</p>
+          </section>
+          <section class="verification-card candidate-version" aria-labelledby="candidate-version-title">
+            <header>
+              <h3 id="candidate-version-title">刚发布的新版</h3>
+              <span class="status" data-state="syncing">核验中</span>
+            </header>
+            <code class="example-cid">bafy&hellip;n4vp</code>
+            <p>在工作台查看新版进度，页面和资源通过核验后就会切换。</p>
+          </section>
+        </div>
+        <p class="verification-note">如果新版缺少数据块或首页无法读取，托管网址会继续提供最近一次已核验的快照。</p>
+      </div>
+    </section>
+
+    <section class="container page-section address-section" id="versions" aria-labelledby="versions-title">
+      <div class="section-intro">
+        <h2 id="versions-title">一个站点，两种网址</h2>
+        <p>把长期托管网址分享给读者。要引用某次发布时，复制那一版的快照网址。</p>
+        <a class="inline-action" href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">打开 Puremix 公共网关 <span aria-hidden="true">↗</span></a>
+      </div>
+      <dl class="address-list" aria-label="Puremix 地址示例">
+        <div>
+          <dt>长期托管网址</dt>
+          <dd><code>puremix--pin.ethna.me</code></dd>
+          <dd>打开当前已核验的版本。</dd>
+        </div>
+        <div>
+          <dt>历史快照网址</dt>
+          <dd><code>puremix--&lt;快照编号&gt;--pin.ethna.me</code></dd>
+          <dd>始终读取指定版本，适合引用和对照。</dd>
+        </div>
       </dl>
     </section>
 
-    <section class="workflow-section" id="workflow" aria-labelledby="workflow-title">
-      <div class="container">
-        <h2 id="workflow-title">接入一个已发布的站点</h2>
-        <ol class="workflow">
-          <li><span class="step" aria-hidden="true">1</span><h3>登记发布来源</h3><p>用钱包签名登录，填写开通码及现有 <code>.eth</code> 或 IPNS 名称。</p></li>
-          <li><span class="step" aria-hidden="true">2</span><h3>确认本次发布</h3><p>在工作台对照当前已核验的 CID，确认网页和站内文件已固定。</p></li>
-          <li><span class="step" aria-hidden="true">3</span><h3>分享访问链接</h3><p>分享长期托管网址、指定版本的快照链接，或开启符合条件的公共网关地址。</p></li>
-        </ol>
-        <a class="button" href="/activate">开始登记 <span aria-hidden="true">↗</span></a>
+    <section class="container page-section features-section" id="features" aria-labelledby="features-title">
+      <div class="section-intro">
+        <h2 id="features-title">把已发布的站点交给在线节点</h2>
+        <p>你照常发文章，Kinpin 接手站点固定和版本核验。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <h3>整站固定</h3>
+          <p>递归保存站点 CID 下的网页、图片和样式，让同一版发布所需的站内文件可以一并读取。</p>
+        </article>
+        <article class="feature-card">
+          <h3>跟踪发布来源</h3>
+          <p>登记已有的 ENS 或原生 IPNS 名称。每次更新沿用原来的发布工具，Kinpin 会检查新 CID。</p>
+        </article>
+        <article class="feature-card">
+          <h3>接入公共网关</h3>
+          <p>符合条件的单级 <code>.eth</code> 站点，可在工作台启用对接，让原来的 ethna.me 地址读取已核验版本。</p>
+        </article>
+        <article class="feature-card">
+          <h3>使用站点令牌接入</h3>
+          <p>发布工具可以读取固定状态、查询历史快照，也可以请求立即检查更新。</p>
+          <a class="inline-action" href="https://github.com/puremixlab/kinpin/blob/main/API.md">查看 Kinpin API 文档 <span aria-hidden="true">↗</span></a>
+        </article>
       </div>
     </section>
 
-    <section class="container faq" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">常见问题</h2>
+    <section class="container page-section onboarding-section" id="workflow" aria-labelledby="workflow-title">
+      <div class="onboarding-panel">
+        <div>
+          <h2 id="workflow-title">接入你的 IPFS 站点</h2>
+          <p>准备已发布的 ENS 或 IPNS 名称，以及管理员签发的<span class="keep-together">开通码。</span></p>
+          <a class="button onboarding-action" href="/activate">开始登记 <span aria-hidden="true">↗</span></a>
+        </div>
+        <ol class="onboarding-steps">
+          <li><strong>签名登录</strong><p>连接以太坊钱包并完成链下签名。</p></li>
+          <li><strong>登记发布来源</strong><p>填入开通码和你已有的站点名称。</p></li>
+          <li><strong>分享托管网址</strong><p>工作台显示首个版本已核验后，就能复制访问链接。</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="container page-section faq" id="faq" aria-labelledby="faq-title">
+      <div class="section-intro">
+        <h2 id="faq-title">常见问题</h2>
+      </div>
       <div class="faq-list">
         <details>
-          <summary>什么时候可以关电脑？</summary>
-          <p>等工作台显示这次发布的 CID 已核验，网页和站内资源就能从 Kinpin 的在线节点读取。首次同步和每次更新，都请让发布节点在线到核验完成。</p>
+          <summary>电脑关机后，文章和图片还能打开吗？</summary>
+          <p>工作台显示当前发布已核验后，读者就可以从 Kinpin 的在线节点读取文章和站内图片。外链图片仍由原网站提供。首次固定和每次更新时，请让发布节点在线到核验完成。</p>
         </details>
         <details>
-          <summary>可以沿用原来的站点网址吗？</summary>
-          <p>Kinpin 的托管网址会跟随最新的已核验快照。符合条件的单级 <code>.eth</code> 站点也可以启用公共网关托管，ENS 仍指向同一个发布源时即可沿用原网址。</p>
+          <summary>更新文章需要换链接吗？</summary>
+          <p>可以一直使用同一个托管网址。新版核验通过后，Kinpin 会自动切换，旧版也有独立的快照网址。</p>
         </details>
         <details>
           <summary>可以用 Kinpage 以外的工具发布吗？</summary>
-          <p>可以。只要工具能发布可解析的 ENS 或 IPNS 站点，Kinpin 就能跟踪它。站点令牌可供发布客户端查询托管状态。</p>
+          <p>可以。只要站点有可解析的 ENS 或 IPNS 名称，且固定时能取到完整的站点文件，就能用 Kinpin。</p>
+        </details>
+        <details>
+          <summary>钱包签名和 IPNS 私钥怎么处理？</summary>
+          <p>钱包用于签名登录。IPNS 私钥继续由发布者保管，Kinpin 读取公开的名称记录和站点文件。</p>
+        </details>
+        <details>
+          <summary>能沿用原来的 ethna.me 地址吗？</summary>
+          <p>登记对应的单级 <code>.eth</code> 名称，完成首次核验后在站点设置里开启公共网关。ENS 内容记录仍指向同一发布源时，原来的 ethna.me 地址就能读取固定的版本。</p>
+        </details>
+        <details>
+          <summary>开通码从哪里来？</summary>
+          <p>由服务管理员在<a href="/console/access">访问与开通</a>页面签发。一枚开通码可以登记一个站点。</p>
         </details>
       </div>
     </section>
@@ -138,11 +236,14 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
-      <nav aria-label="页脚">
-        <a href="/activate">开通站点</a>
-        <a href="/console">站点工作台</a>
-        <a href="https://ethna.me">ethna.me 公共网关 ↗</a>
+      <div class="footer-identity">
+        <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
+        <p>IPFS 站点固定服务</p>
+      </div>
+      <nav class="footer-navigation" aria-label="页脚">
+        <div class="footer-links"><h2>产品</h2><a href="#verification">如何固定</a><a href="#versions">版本与地址</a><a href="#faq">常见问题</a></div>
+        <div class="footer-links"><h2>使用</h2><a href="/activate">开通站点</a><a href="/console">工作台</a><a href="https://github.com/puremixlab/kinpin/blob/main/API.md">API 文档 <span aria-hidden="true">↗</span></a></div>
+        <div class="footer-links"><h2>生态</h2><a href="https://ethna.me">ethna.me 公共网关 <span aria-hidden="true">↗</span></a><a href="https://github.com/puremixlab/kinpin">GitHub <span aria-hidden="true">↗</span></a></div>
       </nav>
     </div>
   </footer>
