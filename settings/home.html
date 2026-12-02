@@ -6,6 +6,8 @@
   <meta name="description" content="Kinpin 跟踪已有 ENS 与 IPNS 站点，固定网页和图片，核验后再切换到新版本。">
   <title>Kinpin · IPFS 站点托管</title>
   <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/home.css">
+  <script src="/home.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到正文</a>
@@ -17,7 +19,7 @@
         <a href="#workflow">接入指南</a>
         <a href="#faq">常见问题</a>
       </nav>
-      <a class="button secondary" href="/console">打开工作台 <span aria-hidden="true">↗</span></a>
+      <a class="button header-action" href="/console">打开工作台 <span aria-hidden="true">↗</span></a>
     </div>
   </header>
 
@@ -25,42 +27,63 @@
     <section class="product-hero" aria-labelledby="hero-title">
       <div class="container">
         <div class="product-intro">
-          <h1 id="hero-title">IPFS 站点托管</h1>
-          <p class="product-lead">把已发布的 ENS 或 IPNS 站点固定在在线服务器。文章和图片随整站保存，新版通过核验后自动接替旧版。</p>
+          <div class="product-title-row">
+            <h1 id="hero-title">IPFS 站点托管</h1>
+            <p class="product-sources">接入来源 <strong>ENS / IPNS</strong></p>
+          </div>
+          <p class="product-lead">把已发布的文章和图片一同固定在在线节点。<strong>新版核验通过，读者沿用原托管链接。</strong></p>
           <div class="hero-actions">
             <a class="button" href="/activate">开通站点 <span aria-hidden="true">↗</span></a>
-            <a class="guide-link" href="#workflow">查看接入指南 <span aria-hidden="true">↓</span></a>
+            <a class="button secondary" href="#workflow">查看接入指南 <span aria-hidden="true">↓</span></a>
           </div>
           <p class="product-note">钱包签名登录，使用开通码接入。</p>
         </div>
 
         <section class="product-preview" aria-labelledby="product-console-title">
           <div class="preview-workspace">
-            <nav class="preview-navigation" aria-label="工作台示例">
-              <span>Kinpin 工作台</span>
-              <a href="/console">概览</a>
-              <a href="/console/sites" aria-current="page">站点</a>
-              <a href="/console/access">访问与开通</a>
-            </nav>
+            <div class="preview-sidebar">
+              <div class="preview-brand"><span class="brand-mark" aria-hidden="true"></span>Kinpin</div>
+              <nav class="preview-navigation" aria-label="工作台示例">
+                <a href="/console"><span aria-hidden="true">⊞</span>概览</a>
+                <a href="/console/sites" class="preview-selected"><span aria-hidden="true">▤</span>站点</a>
+                <a href="/console/access"><span aria-hidden="true">◇</span>访问与开通</a>
+              </nav>
+            </div>
             <div class="product-console">
               <header class="product-console-heading">
-                <h2 id="product-console-title">站点管理</h2>
-                <a class="button compact" href="/activate">登记站点 <span aria-hidden="true">+</span></a>
+                <div>
+                  <p class="preview-caption">工作台预览</p>
+                  <h2 id="product-console-title">站点</h2>
+                </div>
+                <a class="button compact preview-action" href="/activate"><span aria-hidden="true">+</span> 登记站点</a>
               </header>
-              <table class="resource-table product-table">
-                <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">托管入口</th></tr></thead>
+              <div class="preview-toolbar">
+                <div class="preview-filters" role="group" aria-label="按核验状态筛选示例站点" hidden>
+                  <button type="button" aria-pressed="true" aria-controls="preview-sites" data-preview-filter="all">全部</button>
+                  <button type="button" aria-pressed="false" aria-controls="preview-sites" data-preview-filter="ready">已核验</button>
+                </div>
+                <p class="preview-count" role="status">3 个示例站点</p>
+              </div>
+              <table class="resource-table product-table" id="preview-sites" aria-label="托管站点示例">
+                <thead><tr><th scope="col">站点名称</th><th scope="col">发布来源</th><th scope="col">核验状态</th><th scope="col">访问入口</th></tr></thead>
                 <tbody>
-                  <tr>
+                  <tr data-state="ready">
                     <th scope="row">Puremix</th>
                     <td data-label="发布来源"><code>puremix.eth</code></td>
-                    <td data-label="托管状态"><span class="status" data-state="ready">已核验</span></td>
-                    <td data-label="托管入口"><a href="https://puremix.ethna.me/" target="_blank" rel="noopener noreferrer">puremix.ethna.me ↗</a></td>
+                    <td data-label="核验状态"><span class="status" data-state="ready">已核验</span></td>
+                    <td data-label="访问入口"><a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">puremix.ethna.me <span aria-hidden="true">↗</span></a></td>
                   </tr>
-                  <tr>
-                    <th scope="row">示例站点</th>
+                  <tr data-state="syncing">
+                    <th scope="row">设计手记</th>
                     <td data-label="发布来源"><code>IPNS</code></td>
-                    <td data-label="托管状态"><span class="status" data-state="syncing">正在检查</span></td>
-                    <td data-label="托管入口">继续提供已核验的旧版</td>
+                    <td data-label="核验状态"><span class="status" data-state="syncing">检查新版</span></td>
+                    <td data-label="访问入口">继续提供已核验版本</td>
+                  </tr>
+                  <tr data-state="ready">
+                    <th scope="row">版本档案</th>
+                    <td data-label="发布来源"><code>ENS</code></td>
+                    <td data-label="核验状态"><span class="status" data-state="ready">已核验</span></td>
+                    <td data-label="访问入口">保留快照地址</td>
                   </tr>
                 </tbody>
               </table>
@@ -119,7 +142,7 @@
       <nav aria-label="页脚">
         <a href="/activate">开通站点</a>
         <a href="/console">站点工作台</a>
-        <a href="https://ethna.me/">ethna.me 公共网关 ↗</a>
+        <a href="https://ethna.me">ethna.me 公共网关 ↗</a>
       </nav>
     </div>
   </footer>

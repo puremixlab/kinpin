@@ -47,7 +47,7 @@ $env:KINPIN_DEV_ASSETS = '1'
 go run .
 ```
 
-首页在 `settings/home.html`，控制台在 `settings/index.html`，样式在 `settings/settings.css` 和 `settings/console.css`。保存 HTML、CSS 或 JavaScript 后刷新浏览器即可。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
+首页和首页样式在 `settings/home.html`、`settings/home.css`，控制台和控制台样式在 `settings/index.html`、`settings/console.css`。保存 HTML、CSS 或 JavaScript 后刷新浏览器即可。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
 
 ## 登记站点
 

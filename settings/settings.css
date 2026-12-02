@@ -137,69 +137,7 @@ button:disabled { opacity: .55; cursor: default; }
 .hint, .message { font-size: .85rem; }
 .eyebrow { color: var(--muted); font-size: .79rem; font-weight: 650; }
 
-.product-hero { padding-block: clamp(2.75rem, 5.6vw, 4.6rem) 0; }
-.product-intro { max-width: 43rem; }
-.product-intro h1 { font-size: clamp(2.35rem, 4.9vw, 3.85rem); line-height: 1.16; letter-spacing: -.04em; }
-.product-lead {
-  max-width: 34rem;
-  margin-top: .94rem;
-  color: var(--muted);
-  font-size: clamp(.98rem, 1.5vw, 1.1rem);
-  text-wrap: pretty;
-}
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  align-items: center;
-  gap: .72rem 1.2rem;
-  margin-top: 1.42rem;
-}
-.hero-actions .button { min-height: 2.72rem; padding-inline: 1.02rem; }
-.guide-link { font-size: .91rem; font-weight: 620; color: var(--ink); }
-.product-note { margin-top: .58rem; color: var(--muted); font-size: .8rem; }
-.product-preview {
-  margin-top: clamp(1.9rem, 4.2vw, 3.2rem);
-  padding: clamp(.7rem, 2vw, 1.5rem);
-  border: 1px solid #ddcec0;
-  border-radius: 1rem;
-  background: var(--soft);
-}
-.preview-workspace {
-  display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
-  border: 1px solid var(--line);
-  border-radius: .73rem;
-  overflow: hidden;
-  background: var(--surface);
-}
-.preview-navigation {
-  display: grid;
-  align-content: start;
-  gap: .2rem;
-  padding: .75rem;
-  border-inline-end: 1px solid var(--line);
-  background: #292620;
-}
-.preview-navigation > span { padding: .36rem .47rem; color: #d8c9b8; font-size: .76rem; font-weight: 650; }
-.preview-navigation a { padding: .34rem .47rem; border-radius: .35rem; color: #f3eade; font-size: .83rem; text-decoration: none; }
-.preview-navigation a:hover, .preview-navigation a[aria-current="page"] { background: var(--accent-wash); color: var(--accent); }
-.product-console { min-width: 0; background: var(--surface); }
-.product-console-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .7rem;
-  padding: .7rem .98rem;
-}
-.product-console-heading h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: .46rem;
-  font-size: .96rem;
-}
-.product-console-heading a, .list-heading a { font-size: .84rem; }
-.product-console .product-table :is(th, td) { padding-inline: .98rem; }
+.list-heading a { font-size: .84rem; }
 
 .release-section {
   display: grid;
@@ -221,7 +159,7 @@ button:disabled { opacity: .55; cursor: default; }
 .release-sequence dd { color: var(--muted); font-size: .91rem; }
 .workflow-section {
   padding-block: clamp(2.2rem, 5vw, 3.7rem);
-  background: #f2ece3;
+  background: var(--soft);
   border-block: 1px solid var(--line);
 }
 .workflow {
@@ -305,14 +243,6 @@ button:disabled { opacity: .55; cursor: default; }
   .header-nav, .session-label { display: none; }
   .app-nav, .footer nav { gap: .7rem; }
   .topbar-inner { min-height: 3.5rem; }
-  .product-hero { padding-top: 2.3rem; }
-  .product-preview { margin-top: 1.65rem; padding: .67rem; border-radius: .72rem; }
-  .preview-workspace { grid-template-columns: minmax(0, 1fr); }
-  .preview-navigation { display: flex; flex-wrap: wrap; gap: .3rem; padding: .38rem; border: 0; }
-  .preview-navigation > span { display: none; }
-  .product-console-heading { align-items: center; padding: .62rem .66rem; }
-  .product-console-heading h2 { font-size: .88rem; }
-  .product-console-heading a { font-size: .77rem; }
   .workflow, .faq { grid-template-columns: minmax(0, 1fr); }
   .workflow { gap: .82rem; }
   .workflow li, .workflow li:first-child { padding: .65rem 0 0; border: 0; border-top: 1px solid var(--line); }
@@ -327,7 +257,6 @@ button:disabled { opacity: .55; cursor: default; }
   }
   .resource-table tr { display: block; border-top: 1px solid var(--line); padding: .44rem .22rem; }
   .resource-table tbody th, .resource-table tbody td { display: block; border: 0; padding: .16rem; }
-  .product-console .product-table :is(th, td) { padding-inline: .4rem; }
   .resource-table td::before {
     content: attr(data-label);
     display: inline-block;

@@ -6,23 +6,28 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 )
 
+//go:embed settings/home.css settings/home.js settings/kinpin-estuary.webp
 //go:embed settings/home.html settings/index.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js
 var settingsAssets embed.FS
 
 var managementAssets = map[string]struct{ file, mediaType string }{
-	"/":               {"home.html", "text/html"},
-	"/activate":       {"index.html", "text/html"},
-	"/console":        {"index.html", "text/html"},
-	"/console/sites":  {"index.html", "text/html"},
-	"/console/access": {"index.html", "text/html"},
-	"/settings":       {"index.html", "text/html"},
-	"/settings.css":   {"settings.css", "text/css"},
-	"/console.css":    {"console.css", "text/css"},
-	"/settings.js":    {"settings.js", "text/javascript"},
-	"/console.js":     {"console.js", "text/javascript"},
-	"/site.js":        {"site.js", "text/javascript"},
+	"/":                    {"home.html", "text/html"},
+	"/activate":            {"index.html", "text/html"},
+	"/console":             {"index.html", "text/html"},
+	"/console/sites":       {"index.html", "text/html"},
+	"/console/access":      {"index.html", "text/html"},
+	"/settings":            {"index.html", "text/html"},
+	"/home.css":            {"home.css", "text/css"},
+	"/home.js":             {"home.js", "text/javascript"},
+	"/kinpin-estuary.webp": {"kinpin-estuary.webp", "image/webp"},
+	"/settings.css":        {"settings.css", "text/css"},
+	"/console.css":         {"console.css", "text/css"},
+	"/settings.js":         {"settings.js", "text/javascript"},
+	"/console.js":          {"console.js", "text/javascript"},
+	"/site.js":             {"site.js", "text/javascript"},
 }
 
 func publicAdminPath(path string) bool {
@@ -54,8 +59,15 @@ func (s *hostingHandler) registerSettingsPage() {
 				http.NotFound(w, r)
 				return
 			}
-			w.Header().Set("Content-Type", asset.mediaType+"; charset=utf-8")
+			mediaType := asset.mediaType
+			if strings.HasPrefix(mediaType, "text/") {
+				mediaType += "; charset=utf-8"
+			}
+			w.Header().Set("Content-Type", mediaType)
 			policy := "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			if path == "/" {
+				policy += "; img-src 'self'"
+			}
 			w.Header().Set("Content-Security-Policy", policy)
 			if path != "/" {
 				w.Header().Set("X-Robots-Tag", "noindex")
