@@ -6,10 +6,15 @@ const signIn = byId('sign-in');
 const signOut = byId('sign-out');
 const key = byId('key');
 const loginMessage = byId('login-message');
+const loginPanel = byId('login-panel');
+const loginTitle = byId('login-title');
+const loginMethods = byId('login-methods');
+const methodButtons = [...loginMethods.querySelectorAll('button')];
 const walletLogin = byId('wallet-login');
 const walletButton = byId('wallet-sign-in');
 const walletMessage = byId('wallet-message');
-const tokenAccess = byId('token-access');
+const tokenButton = byId('token-sign-in');
+const revealKey = byId('reveal-key');
 const pageTitle = byId('page-title');
 const sites = byId('sites');
 const workspace = byId('workspace');
@@ -35,9 +40,10 @@ let siteEntries = [];
 let sessionIsAdmin = false;
 
 const pageCopy = {
-  activate: ['登记站点', '用钱包登录，凭开通码登记已经发布的站点。'],
+  activateSignIn: ['开通站点', '先用钱包登录，然后填写开通码和发布来源。'],
+  activate: ['登记站点', '填写开通码和已发布的 ENS 或 IPNS 名称。'],
   adminActivate: ['登记站点', '填写现有站点的发布来源，Kinpin 会开始追踪版本。'],
-  signIn: ['站点工作台', '登录后查看托管状态、访问链接与历史快照。'],
+  signIn: ['登录 Kinpin', '查看站点的固定状态、托管网址和历史快照。'],
   detail: ['站点详情', '核对当前提供的版本与本次发布的 CID。'],
   overview: ['概览', '查看站点托管情况和最近核验的版本。'],
   directory: ['站点', '查找已登记的 ENS 或 IPNS 站点，查看固定状态与访问链接。'],
@@ -79,6 +85,39 @@ function message(element, content, error = false) {
   element.toggleAttribute('data-error', error);
 }
 
+function showTokenValue(visible) {
+  key.type = visible ? 'text' : 'password';
+  revealKey.textContent = visible ? '隐藏令牌' : '显示令牌';
+}
+
+function showLoginMethod(method) {
+  const useToken = method === 'token';
+  walletLogin.hidden = useToken;
+  signIn.hidden = !useToken;
+  for (const button of methodButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.loginMethod === method));
+  }
+  if (useToken) {
+    message(walletMessage, '');
+  } else {
+    signIn.reset();
+    showTokenValue(false);
+    message(loginMessage, '');
+  }
+}
+
+function setLoginBusy(busy, button, label) {
+  for (const control of [...methodButtons, walletButton, key, revealKey, tokenButton]) control.disabled = busy;
+  button.setAttribute('aria-busy', String(busy));
+  button.firstElementChild.textContent = label;
+}
+
+for (const button of methodButtons) {
+  button.addEventListener('click', () => showLoginMethod(button.dataset.loginMethod));
+}
+revealKey.addEventListener('click', () => showTokenValue(key.type === 'password'));
+key.addEventListener('input', () => message(loginMessage, ''));
+
 function consolePage() {
   switch (location.pathname) {
     case '/activate': return 'activate';
@@ -94,6 +133,7 @@ function showPage(focus = false) {
   const registration = destination === 'activate';
   const signedIn = Boolean(token) && !registration;
   const canRegister = registration && Boolean(token) && (sessionIsAdmin || Boolean(walletAddress));
+  const showLogin = !signedIn && !canRegister;
   const slug = new URLSearchParams(location.search).get('site');
   const site = signedIn && destination === 'directory'
     ? siteEntries.find(entry => entry.slug === slug) ??
@@ -102,13 +142,15 @@ function showPage(focus = false) {
 
   let view = destination;
   if (registration && sessionIsAdmin) view = 'adminActivate';
-  if (!registration && !signedIn) view = 'signIn';
+  if (showLogin) view = registration ? 'activateSignIn' : 'signIn';
   if (site) view = 'detail';
   const [title, description] = pageCopy[view];
 
-  document.title = (site?.slug ?? title) + ' · Kinpin';
-  pageTitle.textContent = title;
-  byId('page-intro').textContent = description;
+  const activeHeading = showLogin ? loginTitle : pageTitle;
+  document.title = view === 'signIn' ? title : (site?.slug ?? title) + ' · Kinpin';
+  activeHeading.textContent = title;
+  byId(showLogin ? 'login-intro' : 'page-intro').textContent = description;
+  document.body.classList.toggle('has-login', showLogin);
   document.body.classList.toggle('has-console', signedIn);
   byId('main').classList.toggle('is-console', signedIn);
   byId('workspace-path').hidden = !signedIn;
@@ -121,9 +163,11 @@ function showPage(focus = false) {
     else link.removeAttribute('aria-current');
   }
 
-  byId('access-panel').hidden = signedIn;
-  walletLogin.hidden = signedIn || canRegister;
-  tokenAccess.hidden = registration;
+  loginPanel.hidden = !showLogin;
+  loginMethods.hidden = registration;
+  if (showLogin && registration) showLoginMethod('wallet');
+  byId('page-heading').hidden = showLogin;
+  byId('access-panel').hidden = !canRegister;
   activate.hidden = !canRegister;
   byId('activation-code-field').hidden = sessionIsAdmin;
   activationCode.required = !sessionIsAdmin;
@@ -158,7 +202,7 @@ function showPage(focus = false) {
     renderDirectory(siteEntries);
   }
   message(workspaceMessage, signedIn && !site && destination === 'directory' && slug ? '当前账户无法访问这个站点。' : '');
-  if (focus) pageTitle.focus();
+  if (focus) activeHeading.focus();
 }
 
 function onSiteUpdate(site) {
@@ -364,11 +408,10 @@ function bindComments(card, site) {
 }
 
 walletButton.addEventListener('click', async () => {
-  walletButton.disabled = true;
-  tokenAccess.open = false;
-  tokenAccess.hidden = true;
+  setLoginBusy(true, walletButton, '正在连接钱包…');
   try {
     const session = await getWalletSession(walletMessage);
+    message(walletMessage, '签名已验证，正在进入 Kinpin…');
     const { payload: entries } = await api('/api/v1/sites', { authorization: 'Bearer ' + session.token });
     token = session.token;
     walletAddress = session.address;
@@ -378,28 +421,30 @@ walletButton.addEventListener('click', async () => {
   } catch (error) {
     message(walletMessage, error.message, true);
   } finally {
-    walletButton.disabled = false;
-    tokenAccess.hidden = consolePage() === 'activate';
+    setLoginBusy(false, walletButton, '连接钱包并签名');
   }
 });
 
 signIn.addEventListener('submit', async event => {
   event.preventDefault();
-  token = key.value.trim();
-  if (!token) return;
-  const submit = signIn.querySelector('button');
-  submit.disabled = key.disabled = walletButton.disabled = true;
-  message(loginMessage, '正在读取站点…');
+  if (tokenButton.disabled || loginPanel.hidden || signIn.hidden) return;
+  const suppliedToken = key.value.trim();
+  if (!suppliedToken) {
+    message(loginMessage, '请输入访问令牌。', true);
+    key.focus();
+    return;
+  }
+  setLoginBusy(true, tokenButton, '正在验证令牌…');
+  message(loginMessage, '');
   try {
-    const { payload: entries, isAdmin } = await api('/api/v1/sites');
-    key.value = '';
+    const { payload: entries, isAdmin } = await api('/api/v1/sites', { authorization: 'Bearer ' + suppliedToken });
+    token = suppliedToken;
+    showLoginMethod('wallet');
     enterSettings(entries, isAdmin);
-    message(loginMessage, '');
   } catch (error) {
-    token = '';
     message(loginMessage, error.message, true);
   } finally {
-    submit.disabled = key.disabled = walletButton.disabled = false;
+    setLoginBusy(false, tokenButton, '进入工作台');
   }
 });
 
@@ -490,8 +535,8 @@ function clearSession() {
   byId('site-status-filter').value = '';
   issuedSiteToken.value = issuedActivationCode.value = '';
   issueResult.hidden = true;
-  tokenAccess.open = false;
-  for (const feedback of [walletMessage, loginMessage, activationMessage, siteListMessage, issueMessage]) {
+  showLoginMethod('wallet');
+  for (const feedback of [walletMessage, activationMessage, siteListMessage, issueMessage]) {
     message(feedback, '');
   }
   showPage();

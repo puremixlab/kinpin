@@ -74,6 +74,169 @@
   background: var(--surface);
 }
 
+.has-login .topbar { background: var(--page); }
+.has-login .topbar-inner { min-height: 4.25rem; width: min(100% - 3rem, 74rem); }
+.has-login .brand { font-size: 1.5rem; }
+.has-login #switch-page {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0 .8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 630;
+}
+.has-login #switch-page:hover { background: var(--soft); text-decoration: none; }
+.has-login .app-main {
+  display: grid;
+  align-items: center;
+  min-height: calc(100svh - 4.25rem);
+  padding-block: clamp(1.7rem, 5vh, 4rem);
+}
+.has-login .console-content { width: min(100%, 62rem); }
+
+.login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .94fr);
+  padding: .5rem;
+  border: 1px solid var(--line);
+  border-radius: 1.7rem;
+  background: var(--surface);
+  box-shadow: 0 24px 68px #2625180b, 0 2px 5px #26251806;
+}
+.login-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding: clamp(1.75rem, 4.6vw, 3.75rem);
+}
+.login-heading h1 { font-size: clamp(2rem, 3.65vw, 2.85rem); line-height: 1.16; letter-spacing: -.055em; }
+.login-heading p { margin-top: .6rem; }
+.login-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem;
+  margin-block: 1.65rem 1.05rem;
+  padding: .25rem;
+  border: 1px solid #eeece3;
+  border-radius: .72rem;
+  background: var(--soft);
+}
+.login-methods button {
+  min-height: 2.75rem;
+  padding: .38rem .6rem;
+  border: 1px solid transparent;
+  border-radius: .48rem;
+  background: transparent;
+  color: var(--muted);
+}
+.login-methods button:not(:disabled):hover { color: var(--ink); }
+.login-methods button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #2625180d;
+}
+.login-methods[hidden] + .login-method { margin-top: 1.35rem; }
+.login-method .hint { font-size: .86rem; }
+.login-submit {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.2rem;
+  margin-top: 1rem;
+  padding-inline: .97rem;
+  border-radius: .7rem;
+  font-size: .94rem;
+}
+.login-submit [aria-hidden] { font-size: 1.12rem; }
+.login-submit[aria-busy="true"] [aria-hidden] { visibility: hidden; }
+.login-secret {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  margin-block: .3rem;
+  overflow: clip;
+  border: 1px solid var(--line-strong);
+  border-radius: .62rem;
+}
+.login-secret:focus-within { border-color: var(--accent); }
+.login-secret input {
+  min-height: 2.94rem;
+  margin: 0;
+  padding-inline: .72rem;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--mono);
+}
+.login-secret button {
+  position: relative;
+  padding: .45rem .72rem;
+  border: 0;
+  border-radius: 0;
+  border-inline-start: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: .81rem;
+}
+.login-secret input:focus-visible, .login-secret button:focus-visible { outline-offset: -.22rem; }
+.login-secret button:not(:disabled):hover { background: var(--accent-wash); }
+.login-method .message:not(:empty) {
+  margin-top: .72rem;
+  padding: .55rem .72rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--soft);
+}
+.login-method .message[data-error] { border-color: #f1d2cb; background: #fff4f0; }
+.login-guide {
+  align-self: flex-start;
+  margin-top: 1.18rem;
+  padding-block: .32rem;
+  color: var(--muted);
+  font-size: .84rem;
+  font-weight: 580;
+  text-decoration: none;
+}
+.login-guide:hover { color: var(--ink); text-decoration: underline; }
+
+.login-preview {
+  display: grid;
+  min-height: 30rem;
+  align-items: end;
+  padding: clamp(1rem, 2.8vw, 1.9rem);
+  border-radius: 1.24rem;
+  background: linear-gradient(165deg, #19292212 18%, #101b1778 100%),
+    #2c4742 url("/assets/pinning-hero.webp") 55% center / cover no-repeat;
+}
+.login-example {
+  display: grid;
+  justify-items: start;
+  width: min(100%, 22rem);
+  padding: 1rem 1.14rem;
+  border: 1px solid #ffffff38;
+  border-radius: .94rem;
+  background: #141e18e8;
+  color: #fffaf1;
+}
+.example-label { color: #d8dcd0; font-size: .77rem; }
+.login-example code { color: inherit; font-size: clamp(.87rem, 1.45vw, 1.02rem); }
+.example-connector { margin-block: .41rem .45rem; padding-inline-start: .21rem; color: #ffc469; line-height: 1; }
+.login-example a {
+  display: inline-flex;
+  max-width: 100%;
+  gap: .6rem;
+  align-items: center;
+  color: #ffd180;
+  font-weight: 660;
+  text-decoration: none;
+}
+.login-example a:hover { color: #fce8c4; text-decoration: underline; }
+.login-example a:focus-visible { outline-color: #ffda96; }
+
 .access-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, .75fr);
@@ -81,10 +244,8 @@
   gap: 1rem;
   align-items: start;
 }
-.access-card > .hint, .form-heading .wallet-address { margin-top: .44rem; }
-.access-card > button, .access-card form > button { margin-top: 1.06rem; }
-.access-card details { margin-top: 1rem; padding-top: .85rem; border-block-start: 1px solid var(--line); }
-.access-card details form { margin-top: .72rem; }
+.form-heading .wallet-address { margin-top: .44rem; }
+.access-card > button { margin-top: 1.06rem; }
 .access-guide {
   padding: 1.15rem;
   border: 1px solid var(--line);
@@ -284,6 +445,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
   .overview-grid, .site-detail { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 48rem) {
+  .has-login .topbar-inner { min-height: 3.65rem; width: min(100% - 2rem, 74rem); }
+  .has-login .app-main { min-height: auto; }
+  .has-login .console-content { max-width: 29rem; }
+  .login-layout { grid-template-columns: minmax(0, 1fr); border-radius: 1.2rem; }
+  .login-main { padding: clamp(.93rem, 5vw, 1.65rem); }
+  .login-preview { display: none; }
   .has-console .console-topbar { margin-inline-start: 0; }
   .has-console .console-topbar .topbar-inner > .brand { display: inline-flex; }
   .workspace-path { display: none; }

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>站点工作台 · Kinpin</title>
+  <title>登录 Kinpin</title>
   <link rel="icon" href="/assets/kinpin.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/console.css">
   <script type="module" src="/settings.js"></script>
 </head>
-<body class="app">
+<body class="app has-login">
   <a class="skip-link" href="#main">跳到正文</a>
   <header class="topbar console-topbar">
     <div class="container topbar-inner">
@@ -44,7 +44,56 @@
     </aside>
 
     <div class="console-content">
-      <header class="page-heading">
+      <section class="login-layout" id="login-panel" aria-labelledby="login-title">
+        <div class="login-main">
+          <header class="login-heading">
+            <h1 id="login-title" tabindex="-1">登录 Kinpin</h1>
+            <p class="intro" id="login-intro">查看站点的固定状态、托管网址和历史快照。</p>
+          </header>
+
+          <div class="login-methods" id="login-methods" role="group" aria-label="登录方式">
+            <button type="button" data-login-method="wallet" aria-pressed="true" aria-controls="wallet-login">钱包登录</button>
+            <button type="button" data-login-method="token" aria-pressed="false" aria-controls="sign-in">访问令牌</button>
+          </div>
+
+          <div class="login-method" id="wallet-login">
+            <p class="hint" id="wallet-help">使用 MetaMask 等以太坊钱包签名。签名在链下完成，无需支付 Gas。</p>
+            <button class="login-submit" type="button" id="wallet-sign-in" aria-describedby="wallet-help">
+              <span>连接钱包并签名</span><span aria-hidden="true">↗</span>
+            </button>
+            <p id="wallet-message" class="message" role="status"></p>
+          </div>
+
+          <form class="login-method" id="sign-in" autocomplete="off" hidden>
+            <label for="key">Kinpin 访问令牌</label>
+            <div class="login-secret">
+              <input id="key" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="key-help">
+              <button id="reveal-key" type="button" aria-controls="key">显示令牌</button>
+            </div>
+            <p class="hint" id="key-help">请输入站点令牌或管理员令牌。</p>
+            <button class="login-submit" type="submit" id="token-sign-in">
+              <span>进入工作台</span><span aria-hidden="true">↗</span>
+            </button>
+            <p id="login-message" class="message" role="status"></p>
+          </form>
+
+          <a class="login-guide" href="/#workflow">查看接入指南 <span aria-hidden="true">↗</span></a>
+        </div>
+
+        <aside class="login-preview" aria-label="Puremix 访问示例">
+          <div class="login-example">
+            <span class="example-label">发布来源</span>
+            <code>puremix.eth</code>
+            <div class="example-connector" aria-hidden="true"><span>↓</span></div>
+            <span class="example-label">公共网关</span>
+            <a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">
+              <code>puremix.ethna.me</code><span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </aside>
+      </section>
+
+      <header class="page-heading" id="page-heading" hidden>
         <div>
           <h1 id="page-title" tabindex="-1">站点工作台</h1>
           <p class="intro" id="page-intro">登录后查看托管状态、访问链接与历史快照。</p>
@@ -55,24 +104,7 @@
         </div>
       </header>
 
-    <div class="access-grid" id="access-panel">
-      <section class="card access-card" id="wallet-login" aria-labelledby="wallet-title">
-        <h2 id="wallet-title">用钱包登录</h2>
-        <p class="hint">使用 MetaMask 等以太坊钱包签名。登录在链下完成，无需支付 Gas。</p>
-        <button type="button" id="wallet-sign-in">连接钱包并签名 <span aria-hidden="true">↗</span></button>
-        <p id="wallet-message" class="message" role="status"></p>
-        <details id="token-access">
-          <summary>使用访问令牌</summary>
-          <form id="sign-in" autocomplete="off">
-            <label for="key">Kinpin 访问令牌</label>
-            <input id="key" type="password" required spellcheck="false" aria-describedby="key-help">
-            <p class="hint" id="key-help">支持站点令牌和管理员令牌。</p>
-            <button type="submit" class="secondary">进入工作台</button>
-            <p id="login-message" class="message" role="status"></p>
-          </form>
-        </details>
-      </section>
-
+    <div class="access-grid" id="access-panel" hidden>
       <form class="card access-card" id="activate" autocomplete="off" aria-labelledby="activate-title" hidden>
         <div class="form-heading">
           <h2 id="activate-title">登记发布来源</h2>
