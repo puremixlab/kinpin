@@ -2,32 +2,44 @@ package main
 
 import (
 	"embed"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 )
 
-//go:embed settings/home.css settings/home.js settings/kinpin-estuary.webp
+//go:embed settings/home.css settings/home.js settings/assets
 //go:embed settings/home.html settings/index.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js
 var settingsAssets embed.FS
 
 var managementAssets = map[string]struct{ file, mediaType string }{
-	"/":                    {"home.html", "text/html"},
-	"/activate":            {"index.html", "text/html"},
-	"/console":             {"index.html", "text/html"},
-	"/console/sites":       {"index.html", "text/html"},
-	"/console/access":      {"index.html", "text/html"},
-	"/settings":            {"index.html", "text/html"},
-	"/home.css":            {"home.css", "text/css"},
-	"/home.js":             {"home.js", "text/javascript"},
-	"/kinpin-estuary.webp": {"kinpin-estuary.webp", "image/webp"},
-	"/settings.css":        {"settings.css", "text/css"},
-	"/console.css":         {"console.css", "text/css"},
-	"/settings.js":         {"settings.js", "text/javascript"},
-	"/console.js":          {"console.js", "text/javascript"},
-	"/site.js":             {"site.js", "text/javascript"},
+	"/":               {"home.html", "text/html"},
+	"/sites":          {"home.html", "text/html"},
+	"/sites/":         {"home.html", "text/html"},
+	"/activate":       {"index.html", "text/html"},
+	"/console":        {"index.html", "text/html"},
+	"/console/sites":  {"index.html", "text/html"},
+	"/console/access": {"index.html", "text/html"},
+	"/settings":       {"index.html", "text/html"},
+	"/home.css":       {"home.css", "text/css"},
+	"/home.js":        {"home.js", "text/javascript"},
+	"/settings.css":   {"settings.css", "text/css"},
+	"/console.css":    {"console.css", "text/css"},
+	"/settings.js":    {"settings.js", "text/javascript"},
+	"/console.js":     {"console.js", "text/javascript"},
+	"/site.js":        {"site.js", "text/javascript"},
+}
+
+var publicMediaTypes = map[string]string{
+	".mp4":   "video/mp4",
+	".png":   "image/png",
+	".svg":   "image/svg+xml",
+	".txt":   "text/plain; charset=utf-8",
+	".webp":  "image/webp",
+	".woff2": "font/woff2",
 }
 
 func publicAdminPath(path string) bool {
@@ -36,7 +48,7 @@ func publicAdminPath(path string) bool {
 		return true
 	default:
 		_, ok := managementAssets[path]
-		return ok
+		return ok || strings.HasPrefix(path, "/assets/")
 	}
 }
 
@@ -49,11 +61,11 @@ func (s *hostingHandler) registerSettingsPage() {
 		}
 	}
 	for path, asset := range managementAssets {
-		pattern := path
-		if path == "/" {
-			pattern = "/{$}"
+		pattern := "GET " + path
+		if strings.HasSuffix(path, "/") {
+			pattern += "{$}"
 		}
-		s.admin.HandleFunc("GET "+pattern, func(w http.ResponseWriter, r *http.Request) {
+		s.admin.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			content, err := fs.ReadFile(assets, "settings/"+asset.file)
 			if err != nil {
 				http.NotFound(w, r)
@@ -65,8 +77,11 @@ func (s *hostingHandler) registerSettingsPage() {
 			}
 			w.Header().Set("Content-Type", mediaType)
 			policy := "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-			if path == "/" {
-				policy += "; img-src 'self'"
+			if asset.mediaType == "text/html" {
+				policy += "; img-src 'self'; font-src 'self'"
+				if asset.file == "home.html" {
+					policy += "; media-src 'self'"
+				}
 			}
 			w.Header().Set("Content-Security-Policy", policy)
 			if path != "/" {
@@ -77,4 +92,28 @@ func (s *hostingHandler) registerSettingsPage() {
 			}
 		})
 	}
+	s.admin.HandleFunc("GET /assets/{file...}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("file")
+		mediaType := publicMediaTypes[path.Ext(name)]
+		if !fs.ValidPath(name) || mediaType == "" {
+			http.NotFound(w, r)
+			return
+		}
+		file, err := assets.Open("settings/assets/" + name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		content, seekable := file.(io.ReadSeeker)
+		if err != nil || !info.Mode().IsRegular() || !seekable {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", mediaType)
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		http.ServeContent(w, r, name, info.ModTime(), content)
+	})
 }

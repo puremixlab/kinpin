@@ -1,0 +1,57 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestPublicLandingAndWorkbenchRoutes(t *testing.T) {
+	base, _ := url.Parse("https://pin.example")
+	gateway, _ := url.Parse("http://127.0.0.1:8080")
+	handler := newHandler(config{baseURL: base, gatewayURL: gateway}, nil, nil, nil)
+	get := func(path string, headers map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, base.String()+path, nil)
+		for key, value := range headers {
+			req.Header.Set(key, value)
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+
+	for _, path := range []string{"/", "/sites", "/sites/"} {
+		res := get(path, nil)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `href="/activate"`) ||
+			!strings.Contains(res.Body.String(), `href="/console"`) {
+			t.Errorf("%s should serve the landing page with same-origin entry points, got %d", path, res.Code)
+		}
+		policy := res.Header().Get("Content-Security-Policy")
+		for _, directive := range []string{"img-src 'self'", "font-src 'self'", "media-src 'self'"} {
+			if !strings.Contains(policy, directive) {
+				t.Errorf("%s does not allow %s", path, directive)
+			}
+		}
+	}
+	for _, path := range []string{"/activate", "/console", "/console/sites", "/console/access", "/settings"} {
+		if res := get(path, nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `src="/settings.js"`) {
+			t.Errorf("%s should open the workbench shell, got %d", path, res.Code)
+		}
+	}
+
+	res := get("/assets/landing/sites-loop.mp4", map[string]string{"Range": "bytes=0-15"})
+	if res.Code != http.StatusPartialContent || res.Body.Len() != 16 || res.Header().Get("Content-Type") != "video/mp4" {
+		t.Errorf("video range request returned %d, %d bytes, content type %q", res.Code, res.Body.Len(), res.Header().Get("Content-Type"))
+	}
+	for _, path := range []string{"/assets/", "/assets/icons/", "/assets/missing.webp", "/assets/%2e%2e/home.html"} {
+		if res := get(path, nil); res.Code != http.StatusNotFound {
+			t.Errorf("%s should not expose a directory or private file, got %d", path, res.Code)
+		}
+	}
+	if res := get("/api/v1/sites", nil); res.Code != http.StatusUnauthorized {
+		t.Errorf("site management API should require authentication, got %d", res.Code)
+	}
+}

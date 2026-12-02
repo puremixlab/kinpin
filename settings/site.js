@@ -91,7 +91,7 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
     part('last-error').textContent = entry.lastError ?? '';
     const open = part('open');
     const hosted = part('hosted');
-    open.hidden = hosted.hidden = !entry.current;
+    open.hidden = hosted.hidden = part('copy-link').hidden = !entry.current;
     open.href = entry.url;
     showLink(hosted, entry.url);
     part('hosted-pending').textContent = entry.current ? '' : '等待首次核验';
@@ -143,6 +143,19 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
   }
 
   sync.addEventListener('click', () => check(true));
+  card.addEventListener('click', async event => {
+    const button = event.target.closest('[data-copy-link]');
+    if (!button) return;
+    const link = button.previousElementSibling;
+    const feedback = link === part('hosted') ? syncFeedback : part('copy-feedback');
+    try {
+      await navigator.clipboard.writeText(link.href);
+      message(feedback, '网址已复制。');
+    } catch {
+      link.focus();
+      message(feedback, '无法访问剪贴板，请用浏览器的复制链接功能。', true);
+    }
+  });
   bind.addEventListener('click', async () => {
     bind.disabled = true;
     try {

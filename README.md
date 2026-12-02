@@ -4,7 +4,7 @@ Kinpin 是一个可自托管的 IPFS 站点固定服务。登记一次 ENS 名�
 
 站点可以来自 Kinpage 或其他 IPFS 发布工具。客户用以太坊钱包签名登录，通过开通码自行登记并领取站点令牌。发布客户端可接入 [Kinpin API](API.md)。
 
-服务根路径 `/` 展示站点托管和接入流程。`/console` 是工作台概览，`/console/sites` 可以查找、筛选和打开站点，`/console/access` 显示账户与客户开通入口。原有的 `/settings` 仍可进入站点管理。`/activate` 用于登记站点。详情页显示当前已核验版本、最新发现的版本和历史快照，也可以手动检查更新或保存公共网关设置。
+首页 `/`（也可从 `/sites/` 打开）展示站点固定流程，提供本站的开通与工作台入口。`/activate` 用于登记站点，`/console` 是工作台概览。在 `/console/sites` 可以查找和筛选站点、核对同步结果或复制托管与快照网址，在 `/console/access` 可以查看账户及签发客户开通码。原有的 `/settings` 仍可进入站点管理。详情页可手动检查更新并保存公共网关设置。
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ $env:KINPIN_DEV_ASSETS = '1'
 go run .
 ```
 
-首页和首页样式在 `settings/home.html`、`settings/home.css`，控制台和控制台样式在 `settings/index.html`、`settings/console.css`。保存 HTML、CSS 或 JavaScript 后刷新浏览器即可。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
+首页和控制台由同一个 Go 服务提供，构建时会把 `settings/` 下用到的网页、脚本、字体和媒体打包进二进制。开启本地资源模式后，保存 `settings/` 内的 HTML、CSS 或 JavaScript 即可刷新预览。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
 
 ## 登记站点
 

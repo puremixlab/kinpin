@@ -1,251 +1,1215 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f6ef">
-  <meta name="description" content="Kinpin 固定已发布的 ENS 或 IPNS 站点。文章和站内图片随整站保存，核验通过后再切换到新版本。">
-  <title>Kinpin · IPFS 站点固定</title>
-  <link rel="stylesheet" href="/settings.css">
-  <link rel="stylesheet" href="/home.css">
-  <script src="/home.js" defer></script>
-</head>
-<body>
-  <a class="skip-link" href="#main">跳到正文</a>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
-      <nav class="header-nav" aria-label="服务介绍">
-        <a href="#verification">如何固定</a>
-        <a href="#versions">版本与地址</a>
-        <a href="#workflow">接入指南</a>
-        <a href="#faq">常见问题</a>
-      </nav>
-      <div class="header-actions">
-        <a class="button header-action" href="/console">打开工作台 <span aria-hidden="true">↗</span></a>
-        <details class="mobile-menu">
-          <summary aria-label="页面导航"><span class="menu-icon" aria-hidden="true"></span></summary>
-          <nav aria-label="移动端导航">
-            <a href="#verification">如何固定</a>
-            <a href="#versions">版本与地址</a>
-            <a href="#workflow">接入指南</a>
-            <a href="#faq">常见问题</a>
-          </nav>
-        </details>
-      </div>
-    </div>
-  </header>
-
-  <main id="main" tabindex="-1">
-    <section class="product-hero" aria-labelledby="hero-title">
-      <div class="container">
-        <div class="product-intro">
-          <div class="product-title-row">
-            <h1 id="hero-title">IPFS 站点固定</h1>
-            <p class="product-sources"><span>发布来源</span> <strong>ENS</strong> <strong>IPNS</strong></p>
-          </div>
-          <p class="product-lead">把文章和站内图片一起固定到在线的 <span class="keep-together">IPFS 节点。</span><br class="desktop-break"><strong>新版核验通过后再切换</strong>，读者继续用同一个托管链接。</p>
-          <div class="hero-actions">
-            <a class="button" href="/activate">开通站点 <span aria-hidden="true">↗</span></a>
-            <a class="button secondary" href="#workflow">查看接入流程 <span aria-hidden="true">↓</span></a>
-          </div>
-          <p class="product-note">用钱包签名登录，凭开通码登记站点。</p>
-        </div>
-
-        <section class="product-preview" aria-labelledby="product-console-title">
-          <div class="preview-workspace">
-            <aside class="preview-sidebar">
-              <div class="preview-brand"><span class="brand-mark" aria-hidden="true"></span>Kinpin</div>
-              <nav class="preview-navigation" aria-label="工作台预览">
-                <a href="/console">概览</a>
-                <a href="/console/sites" class="preview-selected">站点</a>
-                <a href="/console/access">访问与开通</a>
-              </nav>
-            </aside>
-            <div class="product-console">
-              <header class="product-console-heading">
-                <div>
-                  <p class="preview-caption">工作台预览</p>
-                  <h2 id="product-console-title">托管站点</h2>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f1" />
+    <meta
+      name="description"
+      content="Kinpin 固定已发布的 ENS 或 IPNS 站点。文章和站内图片随整站保存，新版核验通过后再切换。"
+    />
+    <title>Kinpin · IPFS 站点固定</title>
+    <link rel="icon" href="/assets/kinpin.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/home.css" />
+    <script src="/home.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-home" href="#top">跳到正文</a>
+    <div class="landing-page">
+      <header class="site-header">
+        <nav class="header-inner" aria-label="主导航">
+          <a href="/" class="header-logo" aria-label="Kinpin 首页"
+            ><span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span></a
+          >
+          <div class="desktop-nav">
+            <div class="nav-item">
+              <button
+                class="landing-nav-trigger"
+                type="button"
+                aria-expanded="false"
+                aria-controls="desktop-features"
+              >
+                服务能力<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </button>
+              <div class="landing-nav-popover landing-nav-wide" id="desktop-features" hidden="">
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <p>站点固定</p>
+                    <a class="landing-nav-link" href="#features"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#storage"></use></svg></span
+                      ><span><strong>整站固定</strong><small>保存网页、图片和样式</small></span></a
+                    ><a class="landing-nav-link" href="#workflow"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#pinning"></use></svg></span
+                      ><span><strong>跟踪发布来源</strong><small>支持 ENS 和原生 IPNS</small></span></a
+                    >
+                  </div>
+                  <div class="landing-nav-group">
+                    <p>更新与访问</p>
+                    <a class="landing-nav-link" href="#availability"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#migration"></use></svg></span
+                      ><span><strong>保护当前版本</strong><small>新版核验通过后再切换</small></span></a
+                    ><a class="landing-nav-link" href="#faq"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#gateways"></use></svg></span
+                      ><span><strong>公共网关</strong><small>让原有 ethna.me 地址读取固定版本</small></span></a
+                    >
+                  </div>
+                  <div class="landing-nav-group">
+                    <p>集成</p>
+                    <a class="landing-nav-link" href="#verification"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#cdn"></use></svg></span
+                      ><span><strong>历史快照</strong><small>打开某次已核验的发布</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#developers"></use></svg></span
+                      ><span><strong>站点令牌与 API</strong><small>查询状态或触发检查</small></span></a
+                    >
+                  </div>
                 </div>
-                <a class="button compact preview-action" href="/activate"><span aria-hidden="true">+</span> 登记站点</a>
-              </header>
-              <div class="preview-toolbar">
-                <div class="preview-filters" role="group" aria-label="筛选示例站点" hidden>
-                  <button type="button" aria-pressed="true" aria-controls="preview-sites" data-preview-filter="all">全部</button>
-                  <button type="button" aria-pressed="false" aria-controls="preview-sites" data-preview-filter="ready">已核验</button>
-                  <button type="button" aria-pressed="false" aria-controls="preview-sites" data-preview-filter="syncing">核验中</button>
-                </div>
-                <p class="preview-count" role="status">3 个示例站点</p>
+                <a class="landing-nav-all" href="#features">查看全部能力</a>
               </div>
-              <table class="resource-table product-table" id="preview-sites" aria-label="托管站点示例">
-                <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">核验状态</th><th scope="col">访问入口</th></tr></thead>
-                <tbody>
-                  <tr data-state="ready">
-                    <th scope="row">Puremix</th>
-                    <td data-label="发布来源"><code>puremix.eth</code></td>
-                    <td data-label="核验状态"><span class="status" data-state="ready">已核验</span></td>
-                    <td data-label="访问入口"><a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">puremix.ethna.me <span aria-hidden="true">↗</span></a></td>
-                  </tr>
-                  <tr data-state="syncing">
-                    <th scope="row">阅读手记</th>
-                    <td data-label="发布来源">原生 IPNS</td>
-                    <td data-label="核验状态"><span class="status" data-state="syncing">核验中</span></td>
-                    <td data-label="访问入口">当前快照可访问</td>
-                  </tr>
-                  <tr data-state="ready">
-                    <th scope="row">版本档案</th>
-                    <td data-label="发布来源">原生 IPNS</td>
-                    <td data-label="核验状态"><span class="status" data-state="ready">已核验</span></td>
-                    <td data-label="访问入口">保留历史快照</td>
-                  </tr>
-                </tbody>
-              </table>
+            </div>
+            <a class="landing-nav-trigger" href="#workflow">接入指南</a>
+            <div class="nav-item">
+              <button
+                class="landing-nav-trigger"
+                type="button"
+                aria-expanded="false"
+                aria-controls="desktop-resources"
+              >
+                使用文档<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </button>
+              <div class="landing-nav-popover" id="desktop-resources" hidden="">
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/README.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#documentation"></use></svg></span
+                      ><span><strong>部署和使用说明</strong><small>查看自托管与接入步骤</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#developers"></use></svg></span
+                      ><span><strong>API 文档</strong><small>给发布客户端对接</small></span></a
+                    ><a class="landing-nav-link" href="#faq"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#learning"></use></svg></span
+                      ><span><strong>常见问题</strong><small>了解固定、更新和访问</small></span></a
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="nav-item">
+              <button
+                class="landing-nav-trigger"
+                type="button"
+                aria-expanded="false"
+                aria-controls="desktop-ecosystem"
+              >
+                生态<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </button>
+              <div class="landing-nav-popover" id="desktop-ecosystem" hidden="">
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <a class="landing-nav-link" href="https://ethna.me"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#gateways"></use></svg></span
+                      ><span><strong>Ethna 公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
+                    ><a class="landing-nav-link" href="https://puremix.ethna.me"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#blog"></use></svg></span
+                      ><span><strong>Puremix 示例</strong><small>查看用原网址访问的站点</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#about"></use></svg></span
+                      ><span><strong>Kinpin 项目</strong><small>查看源码和更新</small></span></a
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="landing-desktop-account">
+            <a class="landing-signup" href="/activate"
+              >开通站点
+              <svg class="icon" width="14" height="14" aria-hidden="true">
+                <use href="/assets/landing/icons.svg#signup"></use></svg></a
+            ><a class="open-app" href="/console"
+              >打开工作台
+              <img class="icon" src="/assets/icons/door.svg" alt="" width="14" height="14" aria-hidden="true"
+            /></a>
+          </div>
+          <button
+            class="landing-mobile-trigger"
+            type="button"
+            aria-label="打开主菜单"
+            aria-haspopup="dialog"
+            aria-controls="mobile-main-menu"
+          >
+            <svg class="icon" width="24" height="24" aria-hidden="true">
+              <use href="/assets/landing/icons.svg#menu"></use>
+            </svg>
+          </button>
+        </nav>
+        <dialog class="landing-mobile-menu" id="mobile-main-menu" aria-label="主菜单">
+          <div class="landing-mobile-menu-inner">
+            <div class="landing-mobile-menu-top">
+              <span class="landing-menu-caption"
+                ><svg class="icon" width="14" height="14" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#menu"></use></svg
+                >菜单</span
+              ><span class="landing-menu-hint" aria-hidden="true"
+                ><svg class="icon" width="14" height="14" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#close-circle"></use></svg
+                >上滑关闭</span
+              ><button class="landing-menu-close" type="button" aria-label="关闭菜单">×</button>
+            </div>
+            <nav class="landing-mobile-links" aria-label="移动端导航">
+              <details name="mobile-navigation">
+                <summary>
+                  <img
+                    class="icon"
+                    src="/assets/icons/chevron.svg"
+                    alt=""
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                  />服务能力
+                </summary>
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <p>站点固定</p>
+                    <a class="landing-nav-link" href="#features"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#storage"></use></svg></span
+                      ><span><strong>整站固定</strong><small>保存网页、图片和样式</small></span></a
+                    ><a class="landing-nav-link" href="#workflow"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#pinning"></use></svg></span
+                      ><span><strong>跟踪发布来源</strong><small>支持 ENS 和原生 IPNS</small></span></a
+                    >
+                  </div>
+                  <div class="landing-nav-group">
+                    <p>更新与访问</p>
+                    <a class="landing-nav-link" href="#availability"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#migration"></use></svg></span
+                      ><span><strong>保护当前版本</strong><small>新版核验通过后再切换</small></span></a
+                    ><a class="landing-nav-link" href="#faq"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#gateways"></use></svg></span
+                      ><span><strong>公共网关</strong><small>让原有 ethna.me 地址读取固定版本</small></span></a
+                    >
+                  </div>
+                  <div class="landing-nav-group">
+                    <p>集成</p>
+                    <a class="landing-nav-link" href="#verification"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#cdn"></use></svg></span
+                      ><span><strong>历史快照</strong><small>打开某次已核验的发布</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#developers"></use></svg></span
+                      ><span><strong>站点令牌与 API</strong><small>查询状态或触发检查</small></span></a
+                    >
+                  </div>
+                </div>
+                <a class="landing-nav-all" href="#features">查看全部能力 →</a>
+              </details>
+              <details name="mobile-navigation">
+                <summary>
+                  <img
+                    class="icon"
+                    src="/assets/icons/chevron.svg"
+                    alt=""
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                  />使用文档
+                </summary>
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/README.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#documentation"></use></svg></span
+                      ><span><strong>部署和使用说明</strong><small>查看自托管与接入步骤</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#developers"></use></svg></span
+                      ><span><strong>API 文档</strong><small>给发布客户端对接</small></span></a
+                    ><a class="landing-nav-link" href="#faq"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#learning"></use></svg></span
+                      ><span><strong>常见问题</strong><small>了解固定、更新和访问</small></span></a
+                    >
+                  </div>
+                </div>
+              </details>
+              <details name="mobile-navigation">
+                <summary>
+                  <img
+                    class="icon"
+                    src="/assets/icons/chevron.svg"
+                    alt=""
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                  />生态
+                </summary>
+                <div class="landing-nav-groups">
+                  <div class="landing-nav-group">
+                    <a class="landing-nav-link" href="https://ethna.me"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#gateways"></use></svg></span
+                      ><span><strong>Ethna 公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
+                    ><a class="landing-nav-link" href="https://puremix.ethna.me"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#blog"></use></svg></span
+                      ><span><strong>Puremix 示例</strong><small>查看用原网址访问的站点</small></span></a
+                    ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin"
+                      ><span class="landing-nav-icon"
+                        ><svg class="icon" width="28" height="28" aria-hidden="true">
+                          <use href="/assets/landing/icons.svg#about"></use></svg></span
+                      ><span><strong>Kinpin 项目</strong><small>查看源码和更新</small></span></a
+                    >
+                  </div>
+                </div>
+              </details>
+              <a href="#workflow">接入指南</a><a href="#faq">常见问题</a>
+            </nav>
+            <div class="landing-mobile-account">
+              <a class="open-app" href="/console"
+                >打开工作台
+                <img
+                  class="icon"
+                  src="/assets/icons/door.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true" /></a
+              ><a class="landing-signup" href="/activate"
+                >开通站点
+                <svg class="icon" width="14" height="14" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#signup"></use></svg
+              ></a>
+            </div>
+          </div>
+        </dialog>
+      </header>
+      <main id="top" tabindex="-1" class="landing-main">
+        <div class="landing-hero">
+          <div class="site-hero">
+            <section class="hero-intro" aria-labelledby="hero-title">
+              <div class="hero-tags" role="group" aria-label="支持的发布来源">
+                <span>ENS</span><span>IPNS</span>
+              </div>
+              <h1 id="hero-title">IPFS 站点固定</h1>
+              <p class="hero-copy">
+                把整站固定在在线节点，让文章和站内图片持续可访问。<br class="hero-line-break" /><a
+                  class="keep-together"
+                  href="#verification"
+                  >新版核验通过后再切换</a
+                >，读者继续用同一个托管链接。
+              </p>
+              <div class="hero-actions">
+                <a class="start-hosting" href="/activate"
+                  >开通站点
+                  <svg class="icon" width="20" height="20" aria-hidden="true">
+                    <use href="/assets/landing/icons.svg#hero-cursor"></use></svg></a
+                ><a class="view-docs" href="#workflow"
+                  >查看接入指南
+                  <img class="icon" src="/assets/icons/docs.svg" alt="" width="18" height="18" aria-hidden="true"
+                /></a>
+              </div>
+              <p class="hero-note">用钱包签名登录，凭开通码登记站点。</p>
+            </section>
+            <section id="sites" class="showcase" aria-label="Kinpin 工作台预览">
+              <div class="showcase-bezel">
+                <div class="demo-workspace">
+                  <aside class="demo-sidebar">
+                    <header class="sidebar-header">
+                      <a href="#top" aria-label="返回 Kinpin 首屏"
+                        ><span class="kinpin-wordmark"
+                          ><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span
+                        ></a
+                      ><button class="collapse-sidebar" type="button" aria-label="收起侧栏" aria-expanded="true">
+                        <img
+                          class="icon"
+                          src="/assets/icons/chevron.svg"
+                          alt=""
+                          width="17"
+                          height="17"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </header>
+                    <nav class="demo-sidebar-links" aria-label="Kinpin 工作台示例">
+                      <section class="sidebar-group">
+                        <h3>工作区</h3>
+                        <a href="/console" aria-label="概览"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/dashboard.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">概览</span></a
+                        >
+                      </section>
+                      <section class="sidebar-group">
+                        <h3>固定服务</h3>
+                        <a href="#features" aria-label="整站固定"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/buckets.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">整站固定</span></a
+                        ><a href="#verification" aria-label="版本核验"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/plugins.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">版本核验</span></a
+                        >
+                      </section>
+                      <section class="sidebar-group">
+                        <h3>托管与访问</h3>
+                        <a href="https://ethna.me" aria-label="公共网关"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/gateways.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">公共网关</span></a
+                        ><a href="#sites" aria-current="location" aria-label="站点"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/sites.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">站点</span></a
+                        >
+                      </section>
+                      <section class="sidebar-group">
+                        <h3>接入</h3>
+                        <a href="#workflow" aria-label="发布来源"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/names.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">发布来源</span></a
+                        ><a href="https://github.com/puremixlab/kinpin/blob/main/API.md" aria-label="站点令牌"
+                          ><span class="sidebar-icon"
+                            ><img
+                              class="icon"
+                              src="/assets/icons/keys.svg"
+                              alt=""
+                              width="20"
+                              height="20"
+                              aria-hidden="true" /></span
+                          ><span class="sidebar-caption">站点令牌</span></a
+                        >
+                      </section>
+                    </nav>
+                  </aside>
+                  <div class="demo-main">
+                    <header class="demo-topbar">
+                      <h2>托管站点示例</h2>
+                      <div>
+                        <a href="#workflow">接入指南</a><button type="button" data-open-support>帮助</button>
+                      </div>
+                    </header>
+                    <div class="demo-actions">
+                      <div class="demo-summary">
+                        <span class="demo-pill"
+                          ><img
+                            class="icon"
+                            src="/assets/icons/gateways.svg"
+                            alt=""
+                            width="18"
+                            height="18"
+                            aria-hidden="true"
+                          />IPFS 站点</span
+                        ><span class="demo-pill"
+                          ><img
+                            class="icon"
+                            src="/assets/icons/sites.svg"
+                            alt=""
+                            width="16"
+                            height="16"
+                            aria-hidden="true"
+                          />9 个站点 · 5 个可访问</span
+                        >
+                      </div>
+                      <a class="demo-primary" href="/activate"
+                        ><img
+                          class="icon"
+                          src="/assets/icons/create.svg"
+                          alt=""
+                          width="16"
+                          height="16"
+                          aria-hidden="true"
+                        />登记站点</a
+                      >
+                    </div>
+                    <div class="demo-filters">
+                      <details class="demo-picker link-menu" name="demo-filters" data-demo-picker="sort">
+                        <summary aria-label="排序站点">
+                          <img
+                            class="icon"
+                            src="/assets/icons/sort.svg"
+                            alt=""
+                            width="16"
+                            height="16"
+                            aria-hidden="true"
+                          />
+                          <span data-picker-label>按名称排序</span>
+                        </summary>
+                        <ul>
+                          <li><button type="button" aria-pressed="false" data-order="1">名称升序</button></li>
+                          <li><button type="button" aria-pressed="false" data-order="-1">名称降序</button></li>
+                          <li><button type="button" aria-pressed="true">示例顺序</button></li>
+                        </ul>
+                      </details>
+                      <details class="demo-picker link-menu" name="demo-filters" data-demo-picker="filter">
+                        <summary aria-label="筛选站点">
+                          <img
+                            class="icon"
+                            src="/assets/icons/filter.svg"
+                            alt=""
+                            width="16"
+                            height="16"
+                            aria-hidden="true"
+                          />
+                          <span data-picker-label>全部站点</span>
+                        </summary>
+                        <ul>
+                          <li><button type="button" aria-pressed="true">全部站点</button></li>
+                          <li><button type="button" aria-pressed="false" data-status="published">已核验</button></li>
+                          <li><button type="button" aria-pressed="false" data-status="draft">待固定</button></li>
+                          <li><button type="button" aria-pressed="false" data-status="building">核验中</button></li>
+                        </ul>
+                      </details>
+                      <span class="selection-count" role="status" hidden></span>
+                    </div>
+                    <div class="table-zone">
+                      <div class="table-frame">
+                        <div class="table-scroll" tabindex="0" role="region" aria-label="可滚动的示例站点">
+                          <table class="site-table">
+                            <colgroup>
+                              <col />
+                              <col />
+                              <col />
+                              <col />
+                              <col />
+                              <col />
+                            </colgroup>
+                            <thead>
+                              <tr>
+                                <th scope="col">
+                                  站点名称<img
+                                    class="icon"
+                                    src="/assets/icons/resize.svg"
+                                    alt=""
+                                    width="13"
+                                    height="13"
+                                    aria-hidden="true"
+                                  />
+                                </th>
+                                <th scope="col">发布来源</th>
+                                <th scope="col">访问网址</th>
+                                <th scope="col">核验状态</th>
+                                <th scope="col">登记日期</th>
+                                <th scope="col">可访问</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr data-demo-status="published">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 Puremix" /><span>Puremix</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field">
+                                    <span>puremix.eth</span
+                                    ><button class="copy-button" type="button" aria-label="复制 Puremix 的发布来源">
+                                      <img
+                                        class="icon"
+                                        src="/assets/icons/copy.svg"
+                                        alt=""
+                                        width="20"
+                                        height="20"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <a href="https://puremix.ethna.me" target="_blank" rel="noreferrer"
+                                      >puremix.ethna.me</a
+                                    ><button class="copy-button" type="button" aria-label="复制 Puremix 的网址">
+                                      <img
+                                        class="icon"
+                                        src="/assets/icons/copy.svg"
+                                        alt=""
+                                        width="20"
+                                        height="20"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </td>
+                                <td><span class="site-status published">已核验</span></td>
+                                <td>2026/11/21</td>
+                                <td><input type="checkbox" aria-label="Puremix 可访问" checked="" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="published">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 设计手记" /><span>设计手记</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field"><span>原生 IPNS</span></div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">design-notes--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status published">已核验</span></td>
+                                <td>2026/11/22</td>
+                                <td><input type="checkbox" aria-label="设计手记 可访问" checked="" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="draft">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 读书笔记" /><span>读书笔记</span>
+                                  </div>
+                                </th>
+                                <td></td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">reading-log--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status draft">待固定</span></td>
+                                <td>2026/11/23</td>
+                                <td><input type="checkbox" aria-label="读书笔记 可访问" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="building">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 发布周刊" /><span>发布周刊</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field"><span>原生 IPNS</span></div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">release-notes--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status building">核验中</span></td>
+                                <td>2026/11/24</td>
+                                <td><input type="checkbox" aria-label="发布周刊 可访问" checked="" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="draft">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 独立刊物" /><span>独立刊物</span>
+                                  </div>
+                                </th>
+                                <td></td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">indie-zine--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status draft">待固定</span></td>
+                                <td>2026/11/25</td>
+                                <td><input type="checkbox" aria-label="独立刊物 可访问" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="published">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 版本档案" /><span>版本档案</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field"><span>原生 IPNS</span></div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">site-archive--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status published">已核验</span></td>
+                                <td>2026/11/26</td>
+                                <td><input type="checkbox" aria-label="版本档案 可访问" checked="" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="published">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 项目文档" /><span>项目文档</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field"><span>原生 IPNS</span></div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">project-docs--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status published">已核验</span></td>
+                                <td>2026/11/27</td>
+                                <td><input type="checkbox" aria-label="项目文档 可访问" checked="" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="draft">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 航线日志" /><span>航线日志</span>
+                                  </div>
+                                </th>
+                                <td></td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">voyage-log--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status draft">待固定</span></td>
+                                <td>2026/11/28</td>
+                                <td><input type="checkbox" aria-label="航线日志 可访问" disabled /></td>
+                              </tr>
+                              <tr data-demo-status="building">
+                                <th scope="row">
+                                  <div class="site-name">
+                                    <input type="checkbox" aria-label="选择 作品集" /><span>作品集</span>
+                                  </div>
+                                </th>
+                                <td>
+                                  <div class="copy-field"><span>原生 IPNS</span></div>
+                                </td>
+                                <td>
+                                  <div class="copy-field">
+                                    <span class="example-host">portfolio--pin.example</span>
+                                  </div>
+                                </td>
+                                <td><span class="site-status building">核验中</span></td>
+                                <td>2026/11/29</td>
+                                <td><input type="checkbox" aria-label="作品集 可访问" disabled /></td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="sr-only" role="status" data-demo-announcement></p>
+            </section>
+          </div>
+        </div>
+        <section
+          id="availability"
+          class="landing-section landing-container landing-wide-mobile"
+          aria-labelledby="hosting-problems-title"
+        >
+          <div class="landing-section-intro">
+            <h2 id="hosting-problems-title">
+              发布电脑关机后，<span class="keep-together">站点</span>怎么继续访问？
+            </h2>
+            <p>
+              当发布节点离线、名称暂时无法解析，或新版缺少文件时，Kinpin 会继续通过在线节点提供已核验的<span
+                class="keep-together"
+                >站点快照</span
+              >。
+            </p>
+          </div>
+          <div class="landing-incidents">
+            <div class="landing-incident">
+              <article class="landing-incident-card">
+                <img src="/assets/landing/avatar1.png" width="32" height="32" alt="" loading="lazy" />
+                <div class="landing-incident-copy">
+                  <div class="landing-incident-top">
+                    <h3>发布电脑已经关机</h3>
+                    <span>发布端</span>
+                  </div>
+                  <span class="landing-incident-status">源节点离线</span>
+                  <p>已核验的文章和站内图片仍由 Kinpin 的在线节点提供。</p>
+                </div>
+              </article>
+            </div>
+            <div class="landing-incident">
+              <article class="landing-incident-card">
+                <img src="/assets/landing/avatar2.svg" width="32" height="32" alt="" loading="lazy" />
+                <div class="landing-incident-copy">
+                  <div class="landing-incident-top">
+                    <h3>发布名称暂时不可解析</h3>
+                    <span>解析</span>
+                  </div>
+                  <span class="landing-incident-status">IPNS 暂不可用</span>
+                  <p>托管网址继续提供最近一次已核验的版本。</p>
+                </div>
+              </article>
+            </div>
+            <div class="landing-incident">
+              <article class="landing-incident-card">
+                <img src="/assets/landing/avatar3.svg" width="32" height="32" alt="" loading="lazy" />
+                <div class="landing-incident-copy">
+                  <div class="landing-incident-top">
+                    <h3>新版本暂未上线</h3>
+                    <span>核验</span>
+                  </div>
+                  <span class="landing-incident-status">首页无法读取</span>
+                  <p>Kinpin 保留当前快照，读者仍可通过原来的托管网址访问。</p>
+                </div>
+              </article>
+              <svg class="icon landing-incident-pointer" width="28" height="28" aria-hidden="true">
+                <use href="/assets/landing/icons.svg#pointer"></use>
+              </svg>
             </div>
           </div>
         </section>
-      </div>
-    </section>
-
-    <section class="container page-section" id="verification" aria-labelledby="verification-title">
-      <div class="section-intro">
-        <h2 id="verification-title">先核验，再上线</h2>
-        <p>Kinpin 发现新的 CID 后，会固定整站、检查数据块，并从服务器上试读首页。核验期间，访客仍可打开当前快照。</p>
-      </div>
-
-      <div class="verification-board" role="group" aria-label="一次更新的核验示例">
-        <div class="verification-header">
-          <div><strong>Puremix</strong> <code>puremix.eth</code></div>
-          <span>发布示例</span>
+        <div class="landing-divider" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span
+          ><span></span><span></span>
         </div>
-        <div class="verification-versions">
-          <section class="verification-card" aria-labelledby="current-version-title">
-            <header>
-              <h3 id="current-version-title">当前快照</h3>
-              <span class="status" data-state="ready">已核验</span>
-            </header>
-            <code class="example-cid">bafy&hellip;x7qm</code>
-            <p>网页和站内资源已完整固定，托管网址正在提供此版本。</p>
-          </section>
-          <section class="verification-card candidate-version" aria-labelledby="candidate-version-title">
-            <header>
-              <h3 id="candidate-version-title">刚发布的新版</h3>
-              <span class="status" data-state="syncing">核验中</span>
-            </header>
-            <code class="example-cid">bafy&hellip;n4vp</code>
-            <p>在工作台查看新版进度，页面和资源通过核验后就会切换。</p>
-          </section>
+        <section
+          id="verification"
+          class="landing-section landing-container landing-wide-mobile landing-delivery"
+          aria-labelledby="distributed-title"
+        >
+          <div>
+            <h2 id="distributed-title">新版核验通过，读者继续用原链接</h2>
+            <p>
+              你可以继续用 Kinpage 或其他工具发布。Kinpin 从已登记的名称找到新
+              CID，固定整站并核验页面和资源。新版核验完成后，托管网址才切换过去。
+            </p>
+            <p>
+              想保留某次发布的访问地址，可以从工作台复制独立快照网址。符合条件的单级
+              <code>.eth</code> 站点还可以接入公共网关，例如读者从窗口里的 Puremix 网址进入。
+            </p>
+          </div>
+          <div class="landing-browser-demo">
+            <div class="landing-browser-bar">
+              <a href="https://puremix.ethna.me" target="_blank" rel="noreferrer">https://puremix.ethna.me</a>
+            </div>
+            <video
+              muted=""
+              playsinline=""
+              loop=""
+              preload="none"
+              poster="/assets/pinning-hero.webp"
+              src="/assets/landing/sites-loop.mp4"
+              aria-hidden="true"
+            ></video>
+          </div>
+        </section>
+        <div class="landing-divider" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span
+          ><span></span><span></span>
         </div>
-        <p class="verification-note">如果新版缺少数据块或首页无法读取，托管网址会继续提供最近一次已核验的快照。</p>
-      </div>
-    </section>
-
-    <section class="container page-section address-section" id="versions" aria-labelledby="versions-title">
-      <div class="section-intro">
-        <h2 id="versions-title">一个站点，两种网址</h2>
-        <p>把长期托管网址分享给读者。要引用某次发布时，复制那一版的快照网址。</p>
-        <a class="inline-action" href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">打开 Puremix 公共网关 <span aria-hidden="true">↗</span></a>
-      </div>
-      <dl class="address-list" aria-label="Puremix 地址示例">
-        <div>
-          <dt>长期托管网址</dt>
-          <dd><code>puremix--pin.ethna.me</code></dd>
-          <dd>打开当前已核验的版本。</dd>
+        <section
+          id="features"
+          class="landing-section landing-container landing-wide-mobile"
+          aria-labelledby="toolchain-title"
+        >
+          <div class="landing-section-intro landing-feature-intro">
+            <h2 id="toolchain-title">你照常发布，Kinpin 接手固定与核验</h2>
+            <p>登记已有的发布来源后，文章、图片和样式跟随站点一同保存。<a href="#workflow">查看接入步骤</a>。</p>
+          </div>
+          <div class="landing-feature-grid">
+            <article class="landing-feature-card">
+              <div class="landing-feature-icon">
+                <svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#deploy"></use>
+                </svg>
+              </div>
+              <div>
+                <h3>整站固定</h3>
+                <p>递归保存站点 CID 下的网页、图片和样式，读者可以一并读取当次发布的站内文件。</p>
+                <span class="landing-feature-badge">网页与站内资源</span>
+              </div>
+            </article>
+            <article class="landing-feature-card">
+              <div class="landing-feature-icon">
+                <svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#globe"></use>
+                </svg>
+              </div>
+              <div>
+                <h3>持续跟踪发布来源</h3>
+                <p>登记已有的 ENS 或原生 IPNS 名称，Kinpin 定期检查新 CID。</p>
+                <span class="landing-feature-badge">ENS / IPNS</span>
+              </div>
+            </article>
+            <article class="landing-feature-card">
+              <div class="landing-feature-icon">
+                <svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#rollbacks"></use>
+                </svg>
+              </div>
+              <div>
+                <h3>核验后切换并保留快照</h3>
+                <p>从在线节点核验数据块并试读首页。每个通过核验的版本都有独立地址。</p>
+                <span class="landing-feature-badge">历史版本可访问</span>
+              </div>
+            </article>
+            <article class="landing-feature-card">
+              <div class="landing-feature-icon">
+                <svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="/assets/landing/icons.svg#ssl"></use>
+                </svg>
+              </div>
+              <div>
+                <h3>用站点令牌接入</h3>
+                <p>
+                  发布工具可以通过
+                  <a href="https://github.com/puremixlab/kinpin/blob/main/API.md">Kinpin API</a>
+                  查询固定状态、读取历史快照或立即发起检查。
+                </p>
+                <span class="landing-feature-badge">发布客户端</span>
+              </div>
+            </article>
+          </div>
+        </section>
+        <div class="landing-divider" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span
+          ><span></span><span></span>
         </div>
-        <div>
-          <dt>历史快照网址</dt>
-          <dd><code>puremix--&lt;快照编号&gt;--pin.ethna.me</code></dd>
-          <dd>始终读取指定版本，适合引用和对照。</dd>
+        <section
+          id="workflow"
+          class="landing-section landing-container landing-domain"
+          aria-labelledby="domain-title"
+        >
+          <div class="landing-section-intro">
+            <h2 id="domain-title">接入已有的 IPFS 站点</h2>
+            <p>准备已发布的 ENS 或 IPNS 名称。用钱包签名登录，填入管理员签发的开通码，登记站点并等待首次核验。</p>
+            <a class="landing-domain-action" href="/activate">开始登记</a>
+          </div>
+          <div class="landing-domain-art" aria-hidden="true">
+            <div class="landing-domain-rows">
+              <div>...               ....::::---===+++***######%%%%#####***++==--::........:--=++**##%%%%%%%%%%%%%####****+++++======----------------------====</div>
+              <div>...              .....::::---===+++***#####%%%%%%%%###***++==-:::......::--=++*###%%%%%%%%%%%%#####****+++++========----------------========</div>
+              <div>....             .....:::---===+++***#####%%%%%%%%%%###***++=--:::.....::-==+**##%%%%%%%%%%%%#####****++++++==========--------==============</div>
+              <div>....            .....::::---===+++***####%%%%%%%%%%%%###***+==--:::...::--=++**##%%%%%%%%%%%#####*****+++++=================================</div>
+              <div>.....          ......:::----===+++***####%%%%%%%%%%%%%###**++==--:::::::-==+**###%%%%%%%%%######****+++++++=================================</div>
+              <div>......        ......::::---====+++***####%%%%%%%%%%%%%%###**++==--:::::--==+**####%%%%%#######*****+++++++==================================</div>
+              <div>........    .......:::::---===++++***####%%%%%%%%%%%%%%%###**++==--:::---=++**#############******+++++++==========================++++++++++</div>
+              <div>...................::::----===++++***####%%%%%%%%%%%%%%%%###**++==------==++**##########******++++++++=======================+++++++++++++++</div>
+              <div>:.................:::::----===++++***#####%%%%%%%%%%%%%%%###**++===-----==++****###********+++++++========================++++++++++++++++++</div>
+              <div>:................:::::----====++++****####%%%%%%%%%%%%%%%####**++===---==+++***********+++++++==========================++++++++++++++++++++</div>
+              <div>::..............::::::----====++++****######%%%%%%%%%%%%#####**+++========++++***++++++++=============================++++++++++++++++++++++</div>
+              <div>:::...........:::::::-----====++++*****########%%%%%%#######****++========++++++++++=========---------------=========+++++++++++**********++</div>
+              <div>::::::......:::::::::-----====+++++******##################****+++====================-----------------------========+++++++++**************</div>
+              <div>::::::::::::::::::::-----======+++++********##########********++++====+-========----------:::::::::::---------======++++++++****************</div>
+              <div>:::::::::::::::::::------======++++++***..............<span>puremix.eth -&gt; puremix.ethna.me</span>..............:::::------======++++++******************</div>
+              <div>:::::::::::::::::--------======+++++++++***********++++++++++========+-====----::::::::..........::::::::-----======+++++*******************</div>
+              <div>:::::::::::::::---------========+++++++++++++++++++++++====================---::::..................::::::-----====+++++*********######*****</div>
+              <div>---::::::::::-----------=========+++++++++++++++=========----------========--::::.......      ........:::::----====+++++*******###########**</div>
+              <div>-----------------------=============================--------:::----========---::.....            ......::::----====++++******##############*</div>
+              <div>---------------------==========================-------:::::::::::---==+++===--::....               ....::::----====++++*****################</div>
+              <div>-------------------========================-------::::::::...::::--==+++++===--::...               .....:::----===++++*****#################</div>
+              <div>----------------=======================--------::::::..........::--==++++++==--::...                ....:::----===++++****##################</div>
+              <div>-----------==========================-------::::::.............::--=+++***++==--::...               ....:::----===+++*****#######%%%%#######</div>
+              <div>===================================-------:::::.......     ....::-==++*****++==--::...              ....:::---====+++****######%%%%%%%%#####</div>
+              <div>==================================-------::::......         ...::-==+*******++==--::...             ....:::---===++++***######%%%%%%%%%%####</div>
+              <div>==================================-----:::::.....           ..::--=++**###***++==-:::...            ....:::---===+++****#####%%%%%%%%%%%%###</div>
+              <div>===============++++++++==========------::::.....            ..::-==+**#####***++=--:::...          .....:::---===+++***#####%%%%%%%%%%%%%###</div>
+              <div>=========++++++++++++++++========-----::::.....            ...:--=++**######***+==--:::...        .....:::---===+++****#####%%%%%%%%%%%%%%##</div></div>
+            </div>
+            <i class="landing-domain-marker orange"></i><i class="landing-domain-marker orange"></i
+            ><i class="landing-domain-marker orange"></i><i class="landing-domain-marker black"></i
+            ><i class="landing-domain-marker orange"></i><i class="landing-domain-marker black"></i
+            ><i class="landing-domain-marker orange"></i><i class="landing-domain-marker black"></i>
+          </div>
+          <ul class="landing-domain-benefits">
+            <li><span aria-hidden="true">✓</span> 钱包签名完成登录</li>
+            <li><span aria-hidden="true">✓</span> IPNS 私钥由发布者保管</li>
+          </ul>
+        </section>
+        <div class="landing-divider" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span
+          ><span></span><span></span>
         </div>
-      </dl>
-    </section>
-
-    <section class="container page-section features-section" id="features" aria-labelledby="features-title">
-      <div class="section-intro">
-        <h2 id="features-title">把已发布的站点交给在线节点</h2>
-        <p>你照常发文章，Kinpin 接手站点固定和版本核验。</p>
-      </div>
-      <div class="feature-grid">
-        <article class="feature-card">
-          <h3>整站固定</h3>
-          <p>递归保存站点 CID 下的网页、图片和样式，让同一版发布所需的站内文件可以一并读取。</p>
-        </article>
-        <article class="feature-card">
-          <h3>跟踪发布来源</h3>
-          <p>登记已有的 ENS 或原生 IPNS 名称。每次更新沿用原来的发布工具，Kinpin 会检查新 CID。</p>
-        </article>
-        <article class="feature-card">
-          <h3>接入公共网关</h3>
-          <p>符合条件的单级 <code>.eth</code> 站点，可在工作台启用对接，让原来的 ethna.me 地址读取已核验版本。</p>
-        </article>
-        <article class="feature-card">
-          <h3>使用站点令牌接入</h3>
-          <p>发布工具可以读取固定状态、查询历史快照，也可以请求立即检查更新。</p>
-          <a class="inline-action" href="https://github.com/puremixlab/kinpin/blob/main/API.md">查看 Kinpin API 文档 <span aria-hidden="true">↗</span></a>
-        </article>
-      </div>
-    </section>
-
-    <section class="container page-section onboarding-section" id="workflow" aria-labelledby="workflow-title">
-      <div class="onboarding-panel">
-        <div>
-          <h2 id="workflow-title">接入你的 IPFS 站点</h2>
-          <p>准备已发布的 ENS 或 IPNS 名称，以及管理员签发的<span class="keep-together">开通码。</span></p>
-          <a class="button onboarding-action" href="/activate">开始登记 <span aria-hidden="true">↗</span></a>
+        <section id="faq" class="landing-section landing-container landing-faq" aria-labelledby="site-faq-title">
+          <div class="landing-faq-intro">
+            <h2 id="site-faq-title">常见问题</h2>
+            <p><a href="https://github.com/puremixlab/kinpin/blob/main/README.md">查看部署与使用文档</a></p>
+          </div>
+          <div class="landing-faq-questions">
+            <details>
+              <summary>
+                电脑关机后，文章和图片还能打开吗？<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p>
+                工作台显示本次发布已核验后，读者就能从 Kinpin
+                的在线节点读取文章和站内图片。外链图片仍由原网站提供。每次发布后，请让源节点在线到核验完成。
+              </p>
+            </details>
+            <details>
+              <summary>
+                更新文章需要换链接吗？<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p>
+                可以一直使用同一个托管网址。新版核验通过后，Kinpin
+                会切换到新版。想引用某次发布时，可以分享那一版的独立快照网址。
+              </p>
+            </details>
+            <details>
+              <summary>
+                可以用 Kinpage 以外的工具发布吗？<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p>
+                可以。只要发布工具能提供可解析的 ENS 或原生 IPNS 名称，并且固定时能取得完整站点，就可以使用 Kinpin。
+              </p>
+            </details>
+            <details>
+              <summary>
+                钱包签名和 IPNS 私钥怎么处理？<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p>钱包用于链下签名登录。IPNS 私钥继续由发布者保管，Kinpin 读取公开的名称记录和站点内容。</p>
+            </details>
+            <details>
+              <summary>
+                可以沿用原来的 ethna.me 地址吗？<img
+                  class="icon"
+                  src="/assets/icons/chevron.svg"
+                  alt=""
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p>
+                登记对应的单级 .eth 名称，等首次核验后在站点设置里启用公共网关。ENS
+                内容记录仍指向同一个发布源时，原来的 ethna.me 地址可以读取固定版本。
+              </p>
+            </details>
+          </div>
+        </section>
+      </main>
+      <footer class="landing-footer" aria-label="页脚">
+        <div class="landing-container">
+          <div class="landing-footer-grid">
+            <a href="/" class="landing-footer-logo" aria-label="Kinpin 首页"
+              ><span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span></span
+            ></a>
+            <section class="landing-footer-links" aria-label="固定服务">
+              <h2>固定服务</h2>
+              <ul>
+                <li><a href="#features">整站固定</a></li>
+                <li><a href="#verification">版本核验</a></li>
+                <li><a href="#faq">常见问题</a></li>
+              </ul>
+            </section>
+            <section class="landing-footer-links" aria-label="版本与访问">
+              <h2>版本与访问</h2>
+              <ul>
+                <li><a href="#verification">长期托管网址</a></li>
+                <li><a href="#verification">历史快照</a></li>
+                <li><a href="https://puremix.ethna.me">Puremix 示例</a></li>
+              </ul>
+            </section>
+            <section class="landing-footer-links" aria-label="接入">
+              <h2>接入</h2>
+              <ul>
+                <li><a href="#workflow">接入指南</a></li>
+                <li><a href="/activate">开通站点</a></li>
+                <li><a href="/settings">站点设置</a></li>
+              </ul>
+            </section>
+            <section class="landing-footer-links" aria-label="开发者">
+              <h2>开发者</h2>
+              <ul>
+                <li><a href="https://github.com/puremixlab/kinpin/blob/main/API.md">API 文档</a></li>
+                <li><a href="https://github.com/puremixlab/kinpin/blob/main/README.md">部署说明</a></li>
+                <li><a href="https://github.com/puremixlab/kinpin">GitHub 仓库</a></li>
+              </ul>
+            </section>
+            <section class="landing-footer-links" aria-label="生态与工作台">
+            <h2>生态与工作台</h2>
+              <ul>
+                <li><a href="https://ethna.me">Ethna 公共网关</a></li>
+                <li><a href="/console">打开工作台</a></li>
+              </ul>
+            </section>
+          </div>
+          <div class="landing-footer-meta">
+            <p>© <span id="copyright-year">2026</span> Kinpin</p>
+            <ul aria-label="服务信息">
+              <li><a href="/healthz">服务健康检查</a></li>
+            </ul>
+          </div>
         </div>
-        <ol class="onboarding-steps">
-          <li><strong>签名登录</strong><p>连接以太坊钱包并完成链下签名。</p></li>
-          <li><strong>登记发布来源</strong><p>填入开通码和你已有的站点名称。</p></li>
-          <li><strong>分享托管网址</strong><p>工作台显示首个版本已核验后，就能复制访问链接。</p></li>
-        </ol>
-      </div>
-    </section>
-
-    <section class="container page-section faq" id="faq" aria-labelledby="faq-title">
-      <div class="section-intro">
-        <h2 id="faq-title">常见问题</h2>
-      </div>
-      <div class="faq-list">
-        <details>
-          <summary>电脑关机后，文章和图片还能打开吗？</summary>
-          <p>工作台显示当前发布已核验后，读者就可以从 Kinpin 的在线节点读取文章和站内图片。外链图片仍由原网站提供。首次固定和每次更新时，请让发布节点在线到核验完成。</p>
-        </details>
-        <details>
-          <summary>更新文章需要换链接吗？</summary>
-          <p>可以一直使用同一个托管网址。新版核验通过后，Kinpin 会自动切换，旧版也有独立的快照网址。</p>
-        </details>
-        <details>
-          <summary>可以用 Kinpage 以外的工具发布吗？</summary>
-          <p>可以。只要站点有可解析的 ENS 或 IPNS 名称，且固定时能取到完整的站点文件，就能用 Kinpin。</p>
-        </details>
-        <details>
-          <summary>钱包签名和 IPNS 私钥怎么处理？</summary>
-          <p>钱包用于签名登录。IPNS 私钥继续由发布者保管，Kinpin 读取公开的名称记录和站点文件。</p>
-        </details>
-        <details>
-          <summary>能沿用原来的 ethna.me 地址吗？</summary>
-          <p>登记对应的单级 <code>.eth</code> 名称，完成首次核验后在站点设置里开启公共网关。ENS 内容记录仍指向同一发布源时，原来的 ethna.me 地址就能读取固定的版本。</p>
-        </details>
-        <details>
-          <summary>开通码从哪里来？</summary>
-          <p>由服务管理员在<a href="/console/access">访问与开通</a>页面签发。一枚开通码可以登记一个站点。</p>
-        </details>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-identity">
-        <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
-        <p>IPFS 站点固定服务</p>
-      </div>
-      <nav class="footer-navigation" aria-label="页脚">
-        <div class="footer-links"><h2>产品</h2><a href="#verification">如何固定</a><a href="#versions">版本与地址</a><a href="#faq">常见问题</a></div>
-        <div class="footer-links"><h2>使用</h2><a href="/activate">开通站点</a><a href="/console">工作台</a><a href="https://github.com/puremixlab/kinpin/blob/main/API.md">API 文档 <span aria-hidden="true">↗</span></a></div>
-        <div class="footer-links"><h2>生态</h2><a href="https://ethna.me">ethna.me 公共网关 <span aria-hidden="true">↗</span></a><a href="https://github.com/puremixlab/kinpin">GitHub <span aria-hidden="true">↗</span></a></div>
-      </nav>
+      </footer>
+      <button
+        class="support-launcher"
+        type="button"
+        aria-expanded="false"
+        aria-controls="landing-support"
+        aria-label="打开帮助"
+      >
+        <img class="icon" src="/assets/icons/chat-launcher.svg" alt="" width="24" height="24" aria-hidden="true" />
+      </button>
+      <aside class="landing-support landing-support-home" id="landing-support" aria-label="Kinpin 帮助" hidden="">
+        <header class="landing-support-top">
+          <span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span
+          ><span class="landing-support-badge" aria-hidden="true">K</span>
+          <h2 hidden>开发文档</h2>
+          <button type="button" aria-label="关闭帮助面板">×</button>
+        </header>
+        <div class="landing-support-content" data-support-panel="guide">
+          <h2>需要帮助？<br />从接入开始</h2>
+          <a class="landing-support-card landing-support-message" href="#workflow"
+            ><span><strong>查看接入指南</strong><small>钱包登录、开通码和站点登记</small></span
+            ><span aria-hidden="true">›</span></a
+          >
+          <div class="landing-support-card landing-support-ticket">
+            <h3>查找说明</h3>
+            <a href="#faq">常见问题</a
+            ><a href="https://github.com/puremixlab/kinpin/blob/main/README.md">自托管和部署文档</a>
+          </div>
+          <div class="landing-support-card landing-support-status">
+            <span aria-hidden="true">✓</span>
+            <p>Kinpin 服务状态</p>
+            <a href="/healthz">查看健康检查</a>
+          </div>
+        </div>
+        <div class="landing-support-empty" data-support-panel="api" hidden>
+          <div>
+            <img class="icon" src="/assets/icons/sites.svg" width="32" height="32" alt="" />
+            <h3>接入发布客户端</h3>
+            <p>用站点令牌查询核验状态、读取历史快照或发起检查。</p>
+          </div>
+          <a class="landing-support-send" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
+            >查看 Kinpin API</a
+          >
+        </div>
+        <nav class="landing-support-tabs" aria-label="帮助栏目">
+          <button type="button" aria-pressed="true" data-support-tab="guide">
+            <img
+              class="icon"
+              src="/assets/icons/chat-launcher.svg"
+              alt=""
+              width="22"
+              height="22"
+              aria-hidden="true"
+            />接入帮助</button
+          ><button type="button" aria-pressed="false" data-support-tab="api">
+            <img
+              class="icon"
+              src="/assets/icons/sites.svg"
+              alt=""
+              width="22"
+              height="22"
+              aria-hidden="true"
+            />开发文档
+          </button>
+        </nav>
+      </aside>
     </div>
-  </footer>
-</body>
+  </body>
 </html>
