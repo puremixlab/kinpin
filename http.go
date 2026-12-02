@@ -26,6 +26,7 @@ type hostingHandler struct {
 	gateway        http.Handler
 	walletProofs   *walletProofs
 	social         *socialAuth
+	brand          *brandState
 }
 
 type snapshotView struct {
@@ -75,11 +76,16 @@ func (a siteAccess) canView(entry site) bool {
 type siteAccessKey struct{}
 
 func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.RoundTripper) http.Handler {
+	brand := cfg.brand
+	if brand == nil {
+		brand, _ = openBrandState("", cfg.ensGatewayDomain, branding{})
+	}
 	s := &hostingHandler{
 		cfg: cfg, store: store, tracker: tracker,
 		admin: http.NewServeMux(), gateway: newGatewayProxy(cfg, transport),
 		walletProofs: newWalletProofs(),
 		social:       newSocialAuth(cfg),
+		brand:        brand,
 	}
 	s.admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -95,6 +101,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/access", s.updateAccess)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/wallet", s.bindSiteWallet)
 	s.registerSettingsPage()
+	s.registerBrand()
 	s.registerComments()
 	s.registerSocial()
 	return s

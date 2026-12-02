@@ -31,12 +31,12 @@ function readiness(site) {
     return ['正在检查发布来源', site.current ? '检查期间，读者仍能打开当前已核验版本。' : '请让发布节点保持在线，直到首次核验通过。'];
   }
   if (site.current) {
-    return ['可以从 Kinpin 读取站点', '核对下方版本与本次发布的 CID。内容已核验后，发布节点可以下线。'];
+    return ['已可读取固定站点', '核对下方版本与本次发布的 CID。内容已核验后，发布节点可以下线。'];
   }
   if (site.status === 'error') {
     return ['首次固定尚未完成', '请查看同步详情，确保发布节点在线后重新检查。'];
   }
-  return ['等待首个完整快照', 'Kinpin 将解析发布来源，下载站内文件并核验首页。'];
+  return ['等待首个完整快照', '服务将解析发布来源，下载站内文件并核验首页。'];
 }
 
 export function renderSite(site, { api, message, getWalletSession, onUpdate, canDisconnectSocial }) {

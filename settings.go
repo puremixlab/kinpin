@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"embed"
+	"html/template"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -12,7 +15,7 @@ import (
 )
 
 //go:embed settings/home.css settings/home.js settings/assets
-//go:embed settings/home.html settings/index.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js
+//go:embed settings/home.html settings/index.html settings/brand.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js settings/brand.js
 var settingsAssets embed.FS
 
 var managementAssets = map[string]struct{ file, mediaType string }{
@@ -20,6 +23,7 @@ var managementAssets = map[string]struct{ file, mediaType string }{
 	"/sites":          {"home.html", "text/html"},
 	"/sites/":         {"home.html", "text/html"},
 	"/activate":       {"index.html", "text/html"},
+	"/admin":          {"index.html", "text/html"},
 	"/console":        {"index.html", "text/html"},
 	"/console/sites":  {"index.html", "text/html"},
 	"/console/access": {"index.html", "text/html"},
@@ -31,6 +35,7 @@ var managementAssets = map[string]struct{ file, mediaType string }{
 	"/settings.js":    {"settings.js", "text/javascript"},
 	"/console.js":     {"console.js", "text/javascript"},
 	"/site.js":        {"site.js", "text/javascript"},
+	"/brand.js":       {"brand.js", "text/javascript"},
 }
 
 var publicMediaTypes = map[string]string{
@@ -48,18 +53,37 @@ func publicAdminPath(path string) bool {
 		return true
 	case "/api/v1/auth/session", "/api/v1/auth/logout":
 		return true
+	case "/brand.css", "/brand/logo", "/brand/favicon":
+		return true
 	default:
 		_, ok := managementAssets[path]
 		return ok || strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/auth/social/")
 	}
 }
 
+func parseSettingsHTML(assets fs.FS, filename string) (*template.Template, error) {
+	return template.ParseFS(assets, "settings/"+filename, "settings/brand.html")
+}
+
 func (s *hostingHandler) registerSettingsPage() {
 	assets := fs.FS(settingsAssets)
+	reload := false
 	if os.Getenv("KINPIN_DEV_ASSETS") == "1" {
 		host, _, _ := net.SplitHostPort(s.cfg.listen)
 		if net.ParseIP(host).IsLoopback() {
 			assets = os.DirFS(".")
+			reload = true
+		}
+	}
+	pages := make(map[string]*template.Template, 2)
+	if !reload {
+		for _, filename := range []string{"home.html", "index.html"} {
+			page, err := parseSettingsHTML(assets, filename)
+			if err != nil {
+				log.Printf("render %s: %v", filename, err)
+				continue
+			}
+			pages[filename] = page
 		}
 	}
 	for path, asset := range managementAssets {
@@ -68,10 +92,30 @@ func (s *hostingHandler) registerSettingsPage() {
 			pattern += "{$}"
 		}
 		s.admin.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			content, err := fs.ReadFile(assets, "settings/"+asset.file)
-			if err != nil {
-				http.NotFound(w, r)
-				return
+			var content []byte
+			if asset.mediaType == "text/html" {
+				page := pages[asset.file]
+				var err error
+				if reload {
+					page, err = parseSettingsHTML(assets, asset.file)
+				}
+				var out bytes.Buffer
+				if page != nil {
+					err = page.Execute(&out, s.brand.theme().page)
+				}
+				if err != nil || page == nil {
+					log.Printf("render %s: %v", asset.file, err)
+					http.Error(w, "page unavailable", http.StatusInternalServerError)
+					return
+				}
+				content = out.Bytes()
+			} else {
+				var err error
+				content, err = fs.ReadFile(assets, "settings/"+asset.file)
+				if err != nil {
+					http.NotFound(w, r)
+					return
+				}
 			}
 			mediaType := asset.mediaType
 			if strings.HasPrefix(mediaType, "text/") {

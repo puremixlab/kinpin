@@ -3,14 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f7f6f1" />
+    <meta name="theme-color" content="{{.ThemeColor}}" />
     <meta
       name="description"
-      content="Kinpin 固定已发布的 ENS 或 IPNS 站点。文章和站内图片随整站保存，新版核验通过后再切换。"
+      content="{{.Name}} 固定已发布的 ENS 或 IPNS 站点。文章和站内图片随整站保存，新版核验通过后再切换。"
     />
-    <title>Kinpin · IPFS 站点固定</title>
-    <link rel="icon" href="/assets/kinpin.svg" type="image/svg+xml" />
+    <title>{{.Name}} · IPFS 站点固定</title>
+    <link rel="icon" href="{{.IconURL}}" />
     <link rel="stylesheet" href="/home.css" />
+    {{if .CustomColor}}<link rel="stylesheet" href="/brand.css" />{{end}}
     <script src="/home.js" defer></script>
   </head>
   <body>
@@ -18,8 +19,8 @@
     <div class="landing-page">
       <header class="site-header">
         <nav class="header-inner" aria-label="主导航">
-          <a href="/" class="header-logo" aria-label="Kinpin 首页"
-            ><span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span></a
+          <a href="/" class="header-logo" aria-label="{{.Name}} 首页"
+            ><span class="kinpin-wordmark">{{template "brandMark" .}}<span class="wordmark-name">{{.Name}}</span></span></a
           >
           <div class="desktop-nav">
             <div class="nav-item">
@@ -65,7 +66,7 @@
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#gateways"></use></svg></span
-                      ><span><strong>公共网关</strong><small>让原有 ethna.me 地址读取固定版本</small></span></a
+                      ><span><strong>公共网关</strong><small>让原有网关网址读取固定版本</small></span></a
                     >
                   </div>
                   <div class="landing-nav-group">
@@ -145,21 +146,21 @@
               <div class="landing-nav-popover" id="desktop-ecosystem" hidden="">
                 <div class="landing-nav-groups">
                   <div class="landing-nav-group">
-                    <a class="landing-nav-link" href="https://ethna.me"
+                    <a class="landing-nav-link" href="{{if .GatewayDomain}}https://{{.GatewayDomain}}{{else}}#faq{{end}}"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#gateways"></use></svg></span
-                      ><span><strong>Ethna 公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
-                    ><a class="landing-nav-link" href="https://puremix.ethna.me"
+                      ><span><strong>公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
+                    ><a class="landing-nav-link" href="#verification"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#blog"></use></svg></span
-                      ><span><strong>Puremix 示例</strong><small>查看用原网址访问的站点</small></span></a
+                      ><span><strong>访问示例</strong><small>了解长期托管与历史快照</small></span></a
                     ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#about"></use></svg></span
-                      ><span><strong>Kinpin 项目</strong><small>查看源码和更新</small></span></a
+                      ><span><strong>项目源码</strong><small>查看源码和更新</small></span></a
                     >
                   </div>
                 </div>
@@ -239,7 +240,7 @@
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#gateways"></use></svg></span
-                      ><span><strong>公共网关</strong><small>让原有 ethna.me 地址读取固定版本</small></span></a
+                      ><span><strong>公共网关</strong><small>让原有网关网址读取固定版本</small></span></a
                     >
                   </div>
                   <div class="landing-nav-group">
@@ -304,21 +305,21 @@
                 </summary>
                 <div class="landing-nav-groups">
                   <div class="landing-nav-group">
-                    <a class="landing-nav-link" href="https://ethna.me"
+                    <a class="landing-nav-link" href="{{if .GatewayDomain}}https://{{.GatewayDomain}}{{else}}#faq{{end}}"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#gateways"></use></svg></span
-                      ><span><strong>Ethna 公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
-                    ><a class="landing-nav-link" href="https://puremix.ethna.me"
+                      ><span><strong>公共网关</strong><small>在浏览器打开 .eth 站点</small></span></a
+                    ><a class="landing-nav-link" href="#verification"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#blog"></use></svg></span
-                      ><span><strong>Puremix 示例</strong><small>查看用原网址访问的站点</small></span></a
+                      ><span><strong>访问示例</strong><small>了解长期托管与历史快照</small></span></a
                     ><a class="landing-nav-link" href="https://github.com/puremixlab/kinpin"
                       ><span class="landing-nav-icon"
                         ><svg class="icon" width="28" height="28" aria-hidden="true">
                           <use href="/assets/landing/icons.svg#about"></use></svg></span
-                      ><span><strong>Kinpin 项目</strong><small>查看源码和更新</small></span></a
+                      ><span><strong>项目源码</strong><small>查看源码和更新</small></span></a
                     >
                   </div>
                 </div>
@@ -371,14 +372,14 @@
               </div>
               <p class="hero-note">用钱包签名登录，凭开通码登记站点。</p>
             </section>
-            <section id="sites" class="showcase" aria-label="Kinpin 工作台预览">
+            <section id="sites" class="showcase" aria-label="{{.Name}} 工作台预览">
               <div class="showcase-bezel">
                 <div class="demo-workspace">
                   <aside class="demo-sidebar">
                     <header class="sidebar-header">
-                      <a href="#top" aria-label="返回 Kinpin 首屏"
+                      <a href="#top" aria-label="返回 {{.Name}} 首屏"
                         ><span class="kinpin-wordmark"
-                          ><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span
+                          >{{template "brandMark" .}}<span class="wordmark-name">{{.Name}}</span></span
                         ></a
                       ><button class="collapse-sidebar" type="button" aria-label="收起侧栏" aria-expanded="true">
                         <img
@@ -391,7 +392,7 @@
                         />
                       </button>
                     </header>
-                    <nav class="demo-sidebar-links" aria-label="Kinpin 工作台示例">
+                    <nav class="demo-sidebar-links" aria-label="{{.Name}} 工作台示例">
                       <section class="sidebar-group">
                         <h3>工作区</h3>
                         <a href="/console" aria-label="概览"
@@ -432,7 +433,7 @@
                       </section>
                       <section class="sidebar-group">
                         <h3>托管与访问</h3>
-                        <a href="https://ethna.me" aria-label="公共网关"
+                        <a href="{{if .GatewayDomain}}https://{{.GatewayDomain}}{{else}}#faq{{end}}" aria-label="公共网关"
                           ><span class="sidebar-icon"
                             ><img
                               class="icon"
@@ -595,13 +596,13 @@
                               <tr data-demo-status="published">
                                 <th scope="row">
                                   <div class="site-name">
-                                    <input type="checkbox" aria-label="选择 Puremix" /><span>Puremix</span>
+                                    <input type="checkbox" aria-label="选择 示例站点" /><span>示例站点</span>
                                   </div>
                                 </th>
                                 <td>
                                   <div class="copy-field">
-                                    <span>puremix.eth</span
-                                    ><button class="copy-button" type="button" aria-label="复制 Puremix 的发布来源">
+                                    <span>example.eth</span
+                                    ><button class="copy-button" type="button" aria-label="复制 示例站点 的发布来源">
                                       <img
                                         class="icon"
                                         src="/assets/icons/copy.svg"
@@ -615,23 +616,12 @@
                                 </td>
                                 <td>
                                   <div class="copy-field">
-                                    <a href="https://puremix.ethna.me" target="_blank" rel="noreferrer"
-                                      >puremix.ethna.me</a
-                                    ><button class="copy-button" type="button" aria-label="复制 Puremix 的网址">
-                                      <img
-                                        class="icon"
-                                        src="/assets/icons/copy.svg"
-                                        alt=""
-                                        width="20"
-                                        height="20"
-                                        aria-hidden="true"
-                                      />
-                                    </button>
+                                    <span class="example-host">example--pin.example</span>
                                   </div>
                                 </td>
                                 <td><span class="site-status published">已核验</span></td>
                                 <td>2026/11/21</td>
-                                <td><input type="checkbox" aria-label="Puremix 可访问" checked="" disabled /></td>
+                                <td><input type="checkbox" aria-label="示例站点 可访问" checked="" disabled /></td>
                               </tr>
                               <tr data-demo-status="published">
                                 <th scope="row">
@@ -793,7 +783,7 @@
               发布电脑关机后，<span class="keep-together">站点</span>怎么继续访问？
             </h2>
             <p>
-              当发布节点离线、名称暂时无法解析，或新版缺少文件时，Kinpin 会继续通过在线节点提供已核验的<span
+              当发布节点离线、名称暂时无法解析，或新版缺少文件时，{{.Name}} 会继续通过在线节点提供已核验的<span
                 class="keep-together"
                 >站点快照</span
               >。
@@ -809,7 +799,7 @@
                     <span>发布端</span>
                   </div>
                   <span class="landing-incident-status">源节点离线</span>
-                  <p>已核验的文章和站内图片仍由 Kinpin 的在线节点提供。</p>
+                  <p>已核验的文章和站内图片仍由 {{.Name}} 的在线节点提供。</p>
                 </div>
               </article>
             </div>
@@ -835,7 +825,7 @@
                     <span>核验</span>
                   </div>
                   <span class="landing-incident-status">首页无法读取</span>
-                  <p>Kinpin 保留当前快照，读者仍可通过原来的托管网址访问。</p>
+                  <p>{{.Name}} 保留当前快照，读者仍可通过原来的托管网址访问。</p>
                 </div>
               </article>
               <svg class="icon landing-incident-pointer" width="28" height="28" aria-hidden="true">
@@ -856,17 +846,17 @@
           <div>
             <h2 id="distributed-title">新版核验通过，读者继续用原链接</h2>
             <p>
-              你可以继续用 Kinpage 或其他工具发布。Kinpin 从已登记的名称找到新
+              你可以继续用 Kinpage 或其他工具发布。{{.Name}} 从已登记的名称找到新
               CID，固定整站并核验页面和资源。新版核验完成后，托管网址才切换过去。
             </p>
             <p>
               想保留某次发布的访问地址，可以从工作台复制独立快照网址。符合条件的单级
-              <code>.eth</code> 站点还可以接入公共网关，例如读者从窗口里的 Puremix 网址进入。
+              <code>.eth</code> 站点还可以接入公共网关。下方使用示例网址展示长期托管。
             </p>
           </div>
           <div class="landing-browser-demo">
             <div class="landing-browser-bar">
-              <a href="https://puremix.ethna.me" target="_blank" rel="noreferrer">https://puremix.ethna.me</a>
+              <span>example--pin.example</span>
             </div>
             <video
               muted=""
@@ -889,7 +879,7 @@
           aria-labelledby="toolchain-title"
         >
           <div class="landing-section-intro landing-feature-intro">
-            <h2 id="toolchain-title">你照常发布，Kinpin 接手固定与核验</h2>
+            <h2 id="toolchain-title">你照常发布，{{.Name}} 接手固定与核验</h2>
             <p>登记已有的发布来源后，文章、图片和样式跟随站点一同保存。<a href="#workflow">查看接入步骤</a>。</p>
           </div>
           <div class="landing-feature-grid">
@@ -913,7 +903,7 @@
               </div>
               <div>
                 <h3>持续跟踪发布来源</h3>
-                <p>登记已有的 ENS 或原生 IPNS 名称，Kinpin 定期检查新 CID。</p>
+                <p>登记已有的 ENS 或原生 IPNS 名称，{{.Name}} 定期检查新 CID。</p>
                 <span class="landing-feature-badge">ENS / IPNS</span>
               </div>
             </article>
@@ -939,7 +929,7 @@
                 <h3>用站点令牌接入</h3>
                 <p>
                   发布工具可以通过
-                  <a href="https://github.com/puremixlab/kinpin/blob/main/API.md">Kinpin API</a>
+                  <a href="https://github.com/puremixlab/kinpin/blob/main/API.md">接口文档</a>
                   查询固定状态、读取历史快照或立即发起检查。
                 </p>
                 <span class="landing-feature-badge">发布客户端</span>
@@ -977,7 +967,7 @@
               <div>:::...........:::::::-----====++++*****########%%%%%%#######****++========++++++++++=========---------------=========+++++++++++**********++</div>
               <div>::::::......:::::::::-----====+++++******##################****+++====================-----------------------========+++++++++**************</div>
               <div>::::::::::::::::::::-----======+++++********##########********++++====+-========----------:::::::::::---------======++++++++****************</div>
-              <div>:::::::::::::::::::------======++++++***..............<span>puremix.eth -&gt; puremix.ethna.me</span>..............:::::------======++++++******************</div>
+              <div>:::::::::::::::::::------======++++++***..............<span>example.eth -&gt; example--pin.example</span>..............:::::------======++++++******************</div>
               <div>:::::::::::::::::--------======+++++++++***********++++++++++========+-====----::::::::..........::::::::-----======+++++*******************</div>
               <div>:::::::::::::::---------========+++++++++++++++++++++++====================---::::..................::::::-----====+++++*********######*****</div>
               <div>---::::::::::-----------=========+++++++++++++++=========----------========--::::.......      ........:::::----====+++++*******###########**</div>
@@ -1024,7 +1014,7 @@
                 />
               </summary>
               <p>
-                工作台显示本次发布已核验后，读者就能从 Kinpin
+                工作台显示本次发布已核验后，读者就能从 {{.Name}}
                 的在线节点读取文章和站内图片。外链图片仍由原网站提供。每次发布后，请让源节点在线到核验完成。
               </p>
             </details>
@@ -1040,7 +1030,7 @@
                 />
               </summary>
               <p>
-                可以一直使用同一个托管网址。新版核验通过后，Kinpin
+                可以一直使用同一个托管网址。新版核验通过后，{{.Name}}
                 会切换到新版。想引用某次发布时，可以分享那一版的独立快照网址。
               </p>
             </details>
@@ -1056,7 +1046,7 @@
                 />
               </summary>
               <p>
-                可以。只要发布工具能提供可解析的 ENS 或原生 IPNS 名称，并且固定时能取得完整站点，就可以使用 Kinpin。
+                可以。只要发布工具能提供可解析的 ENS 或原生 IPNS 名称，并且固定时能取得完整站点，就可以使用 {{.Name}}。
               </p>
             </details>
             <details>
@@ -1070,11 +1060,11 @@
                   aria-hidden="true"
                 />
               </summary>
-              <p>钱包用于链下签名登录。IPNS 私钥继续由发布者保管，Kinpin 读取公开的名称记录和站点内容。</p>
+              <p>钱包用于链下签名登录。IPNS 私钥继续由发布者保管，{{.Name}} 读取公开的名称记录和站点内容。</p>
             </details>
             <details>
               <summary>
-                可以沿用原来的 ethna.me 地址吗？<img
+                可以沿用原来的网关网址吗？<img
                   class="icon"
                   src="/assets/icons/chevron.svg"
                   alt=""
@@ -1085,7 +1075,7 @@
               </summary>
               <p>
                 登记对应的单级 .eth 名称，等首次核验后在站点设置里启用公共网关。ENS
-                内容记录仍指向同一个发布源时，原来的 ethna.me 地址可以读取固定版本。
+                内容记录仍指向同一个发布源时，原来的网关网址可以读取固定版本。
               </p>
             </details>
           </div>
@@ -1094,8 +1084,8 @@
       <footer class="landing-footer" aria-label="页脚">
         <div class="landing-container">
           <div class="landing-footer-grid">
-            <a href="/" class="landing-footer-logo" aria-label="Kinpin 首页"
-              ><span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span></span
+            <a href="/" class="landing-footer-logo" aria-label="{{.Name}} 首页"
+              ><span class="kinpin-wordmark">{{template "brandMark" .}}</span
             ></a>
             <section class="landing-footer-links" aria-label="固定服务">
               <h2>固定服务</h2>
@@ -1110,7 +1100,7 @@
               <ul>
                 <li><a href="#verification">长期托管网址</a></li>
                 <li><a href="#verification">历史快照</a></li>
-                <li><a href="https://puremix.ethna.me">Puremix 示例</a></li>
+                <li><a href="#verification">访问示例</a></li>
               </ul>
             </section>
             <section class="landing-footer-links" aria-label="接入">
@@ -1132,13 +1122,13 @@
             <section class="landing-footer-links" aria-label="生态与工作台">
             <h2>生态与工作台</h2>
               <ul>
-                <li><a href="https://ethna.me">Ethna 公共网关</a></li>
+                <li><a href="{{if .GatewayDomain}}https://{{.GatewayDomain}}{{else}}#faq{{end}}">公共网关</a></li>
                 <li><a href="/console">打开工作台</a></li>
               </ul>
             </section>
           </div>
           <div class="landing-footer-meta">
-            <p>© <span id="copyright-year">2026</span> Kinpin</p>
+            <p>© <span id="copyright-year">2026</span> {{.Name}}</p>
             <ul aria-label="服务信息">
               <li><a href="/healthz">服务健康检查</a></li>
             </ul>
@@ -1154,10 +1144,10 @@
       >
         <img class="icon" src="/assets/icons/chat-launcher.svg" alt="" width="24" height="24" aria-hidden="true" />
       </button>
-      <aside class="landing-support landing-support-home" id="landing-support" aria-label="Kinpin 帮助" hidden="">
+      <aside class="landing-support landing-support-home" id="landing-support" aria-label="{{.Name}} 帮助" hidden="">
         <header class="landing-support-top">
-          <span class="kinpin-wordmark"><span class="kinpin-mark" aria-hidden="true"></span>Kinpin</span
-          ><span class="landing-support-badge" aria-hidden="true">K</span>
+          <span class="kinpin-wordmark">{{template "brandMark" .}}<span class="wordmark-name">{{.Name}}</span></span
+          >
           <h2 hidden>开发文档</h2>
           <button type="button" aria-label="关闭帮助面板">×</button>
         </header>
@@ -1174,7 +1164,7 @@
           </div>
           <div class="landing-support-card landing-support-status">
             <span aria-hidden="true">✓</span>
-            <p>Kinpin 服务状态</p>
+            <p>{{.Name}} 服务状态</p>
             <a href="/healthz">查看健康检查</a>
           </div>
         </div>
@@ -1185,7 +1175,7 @@
             <p>用站点令牌查询核验状态、读取历史快照或发起检查。</p>
           </div>
           <a class="landing-support-send" href="https://github.com/puremixlab/kinpin/blob/main/API.md"
-            >查看 Kinpin API</a
+            >查看接口文档</a
           >
         </div>
         <nav class="landing-support-tabs" aria-label="帮助栏目">

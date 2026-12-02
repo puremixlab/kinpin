@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +29,7 @@ type config struct {
 	interval         time.Duration
 	syncTimeout      time.Duration
 	socialProviders  map[string]oauthCredentials
+	brand            *brandState
 }
 
 func main() {
@@ -168,6 +170,14 @@ func readConfig() (config, error) {
 	cfg.syncTimeout, err = durationEnv("KINPAGE_HOSTING_SYNC_TIMEOUT", "3m")
 	if err != nil {
 		return config{}, err
+	}
+	brandDefaults, err := readBranding()
+	if err != nil {
+		return config{}, err
+	}
+	cfg.brand, err = openBrandState(filepath.Join(filepath.Dir(cfg.stateFile), "branding.json"), cfg.ensGatewayDomain, brandDefaults)
+	if err != nil {
+		return config{}, fmt.Errorf("read branding: %w", err)
 	}
 	return cfg, nil
 }

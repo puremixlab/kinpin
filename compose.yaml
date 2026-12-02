@@ -53,8 +53,18 @@ services:
       KINPIN_GOOGLE_CLIENT_SECRET: ${KINPIN_GOOGLE_CLIENT_SECRET:-}
       KINPIN_GITHUB_CLIENT_ID: ${KINPIN_GITHUB_CLIENT_ID:-}
       KINPIN_GITHUB_CLIENT_SECRET: ${KINPIN_GITHUB_CLIENT_SECRET:-}
+      KINPIN_BRAND_NAME: ${KINPIN_BRAND_NAME:-}
+      KINPIN_BRAND_COLOR: ${KINPIN_BRAND_COLOR:-}
+      KINPIN_BRAND_LOGO_FILE: ${KINPIN_BRAND_LOGO_FILE:-}
+      KINPIN_BRAND_ICON_FILE: ${KINPIN_BRAND_ICON_FILE:-}
     volumes:
       - hosting-state:/state
+      - type: bind
+        source: ${KINPIN_BRAND_ASSETS_DIR:-./settings/assets}
+        target: /brand
+        read_only: true
+        bind:
+          create_host_path: false
     read_only: true
     cap_drop: [ALL]
     security_opt:

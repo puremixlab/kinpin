@@ -4,7 +4,7 @@ Kinpin 是一个可自托管的 IPFS 站点固定服务。登记一次 ENS 名�
 
 站点可以来自 Kinpage 或其他 IPFS 发布工具。客户用以太坊钱包、Google 或 GitHub 登录，通过开通码自行登记并领取站点令牌。发布客户端可接入 [Kinpin API](API.md)。
 
-首页 `/`（也可从 `/sites/` 打开）展示站点固定流程，提供本站的开通与工作台入口。`/activate` 用于登记站点，`/console` 是工作台概览。在 `/console/sites` 可以查找和筛选站点、核对同步结果或复制托管与快照网址，在 `/console/access` 可以查看账户及签发客户开通码。原有的 `/settings` 仍可进入站点管理。详情页可手动检查更新并保存公共网关设置。
+首页 `/`（也可从 `/sites/` 打开）展示站点固定流程，提供开通与工作台入口。`/activate` 用于登记站点，`/console` 是工作台概览。在 `/console/sites` 可以查找站点、核对同步结果并复制访问网址，在 `/console/access` 可以查看账户及关联已有站点。`/admin` 供超级管理员查看全站站点、签发客户开通码和修改品牌。原有的 `/settings` 仍可进入站点管理。
 
 ```mermaid
 flowchart LR
@@ -49,11 +49,27 @@ go run .
 
 首页和控制台由同一个 Go 服务提供，构建时会把 `settings/` 下用到的网页、脚本、字体和媒体打包进二进制。开启本地资源模式后，保存 `settings/` 内的 HTML、CSS 或 JavaScript 即可刷新预览。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
 
+## 超级管理员与品牌
+
+从登录页选择「管理员登录」，使用部署时设置的 `KINPAGE_HOSTING_TOKEN` 进入 `/admin`。在「品牌设置」里可修改名称和主色，上传品牌标志和浏览器图标。保存后应用到首页、登录页和工作台，并保存在站点状态文件同目录的 `branding.json` 中。图片支持 PNG、WebP、JPEG、SVG 和 ICO，每个文件最多 2 MiB。名字和主色留空时沿用部署默认。
+
+部署时也可以通过环境变量设置默认外观。在 Docker Compose 中，`KINPIN_BRAND_ASSETS_DIR` 指向宿主机图片目录，容器内从 `/brand` 读取这些文件。
+
+```dotenv
+KINPIN_BRAND_NAME="示例站点托管"
+KINPIN_BRAND_COLOR='#225FB5'
+KINPIN_BRAND_ASSETS_DIR=./brand
+KINPIN_BRAND_LOGO_FILE=/brand/logo.svg
+KINPIN_BRAND_ICON_FILE=/brand/favicon.png
+```
+
+使用 Nginx 时，仓库里的 Kinpin 配置为品牌保存接口设有 6 MiB 请求上限，足够连同表单上传两个 2 MiB 图片。Google 和 GitHub 授权页的应用名称在各自的 OAuth 应用设置里填写。
+
 ## 登记站点
 
 ### 网页开通
 
-1. 管理员在工作台「访问与开通」用管理员令牌进入，点击「生成开通码」。一个码可以开通一个站点，签发后 7 天内有效。管理员也可通过「登记站点」直接登记，随后按需关联站点钱包。
+1. 管理员用管理员令牌进入「超级管理员」，点击「生成开通码」。一个码可以开通一个站点，签发后 7 天内有效。管理员也可通过「登记站点」直接登记，随后按需关联站点钱包。
 2. 客户从开通页用钱包签名或已启用的社交账号登录，填入开通码、站点标识及已发布的 ENS 或 IPNS 名称。登记后复制站点令牌供发布客户端使用。[Kinpin 开通页](https://pin.ethna.me/activate)
 3. 以后用登记时的账号登录，即可查看和管理站点。符合条件的单级 `.eth` 来源可以按需启用公共网关。原生 IPNS 来源可以使用 Kinpin 的托管和快照网址。
 
@@ -80,11 +96,11 @@ $tokenLine = Get-Content -Encoding UTF8 '.env' | Where-Object { $_ -like 'KINPAG
 $token = ($tokenLine -split '=', 2)[1]
 $authorization = "Authorization: Bearer $token"
 $curlOptions = @('-fsS', '--noproxy', 'localhost', '--resolve', 'localhost:8790:127.0.0.1')
-$siteApi = "$origin/api/v1/sites/puremix"
+$siteApi = "$origin/api/v1/sites/example"
 
 $request = @{
-    slug = 'puremix'
-    source = 'puremix.eth'
+    slug = 'example'
+    source = 'example.eth'
 } | ConvertTo-Json -Compress
 $request | curl.exe @curlOptions -H $authorization -H 'Content-Type: application/json' --data-binary '@-' "$origin/api/v1/sites"
 
@@ -94,16 +110,16 @@ $site | ConvertTo-Json -Depth 6
 
 `slug` 是托管地址里的站点名。`source` 接受由 ASCII 标签组成的 `.eth` 名称、IPNS 公钥名称，以及 `/ipns/名称` 或 `ipns://名称`。ENS 在 Compose 中默认走现有的 `dns.ethna.me` DNSLink 解析服务，可用 `KINPAGE_HOSTING_ENS_DOH` 指向自己的另一个解析器。
 
-首次登记会立即排队。等 `status` 变成 `ready`，`url` 就可以打开，`current.url` 指向这次核验通过的固定版本。浏览器可直接使用 `http://puremix.localhost:8790/`。命令行也可以显式指定本机地址。
+首次登记会立即排队。等 `status` 变成 `ready`，`url` 就可以打开，`current.url` 指向这次核验通过的固定版本。浏览器可直接使用 `http://example.localhost:8790/`。命令行也可以显式指定本机地址。
 
 ```powershell
-curl.exe --noproxy puremix.localhost --resolve 'puremix.localhost:8790:127.0.0.1' $site.url
+curl.exe --noproxy example.localhost --resolve 'example.localhost:8790:127.0.0.1' $site.url
 ```
 
 | 地址 | 用途 |
 | --- | --- |
-| `http://puremix.localhost:8790/` | 始终显示当前已核验的版本 |
-| `http://puremix--<快照编号>.localhost:8790/` | 始终读取指定历史版本，完整地址见 `snapshots[].url` |
+| `http://example.localhost:8790/` | 始终显示当前已核验的版本 |
+| `http://example--<快照编号>.localhost:8790/` | 始终读取指定历史版本，完整地址见 `snapshots[].url` |
 
 图片、CSS 和文章页面可以通过同一地址的路径读取，例如 `/assets/cover.png`。目录里的站内资源随站点一同固定，外部链接仍由其原网站提供。
 
@@ -163,9 +179,9 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 ### 在原来的公共网关地址打开托管站点
 
-1. 登记来源时选用对应的 ENS 名称，例如 `puremix.eth`。
+1. 登记来源时选用对应的 ENS 名称，例如 `example.eth`。
 2. 用站点令牌打开 [Kinpin 站点设置](https://pin.ethna.me/settings)。勾选「通过公共网关提供已核验版本」并保存。
-3. 确认当前发布的版本已核验，再用原地址打开首页和站内资源。例如 `https://puremix.ethna.me/` 响应中的 `X-Kinpin-Snapshot` 标明本次读取的快照。
+3. 确认当前发布的版本已核验，再用原地址打开首页和站内资源。例如 `https://example.gateway.example/` 响应中的 `X-Kinpin-Snapshot` 标明本次读取的快照。
 
 只要 ENS 的内容记录仍指向该快照的来源，Kinpin 就能在 IPNS 暂时解析失败时继续提供已固定版本。网关会在关闭设置、尚未核验或 ENS 改指其他来源时按公开记录正常解析。浏览器地址始终使用原来的网关域名。
 

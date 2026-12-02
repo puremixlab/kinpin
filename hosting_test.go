@@ -46,7 +46,7 @@ func TestHostingKeepsVerifiedSiteAcrossFailedUpdates(t *testing.T) {
 	const (
 		origin = "https://hosting.example"
 		api    = origin + "/api/v1/sites"
-		slug   = "puremix"
+		slug   = "example"
 		token  = "local-regression-test-token-0123456789"
 	)
 	first, err := snapshotFromPath("/ipfs/QmT5NvUtoM5nWFfrQdVrFtvGfKFmG7AHE8P34isapyhCxX")
@@ -114,8 +114,8 @@ func TestHostingKeepsVerifiedSiteAcrossFailedUpdates(t *testing.T) {
 		tracker.scan(context.Background())
 	}
 
-	do(http.MethodPost, api, `{"slug":"puremix","source":"puremix.eth"}`, http.StatusCreated)
-	do(http.MethodGet, "https://puremix.hosting.example/", "", http.StatusServiceUnavailable)
+	do(http.MethodPost, api, `{"slug":"example","source":"example.eth"}`, http.StatusCreated)
+	do(http.MethodGet, "https://example.hosting.example/", "", http.StatusServiceUnavailable)
 	tracker.scan(context.Background())
 	ready := view("ready", first, 1)
 
@@ -153,14 +153,14 @@ func TestPublicHostSuffixUsesAnIndependentDNSName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const slug = "puremix"
+	const slug = "example"
 	const origin = "https://pin.ethna.me"
 	const token = "an-administrator-testing-token-32"
 	version, err := snapshotFromPath("/ipfs/QmdfSXVWSmawQBDP1XR5DkrU5i7JRKXfqa4FftVY99Pix1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, _, err := store.add(slug, "puremix.eth")
+	entry, _, err := store.add(slug, "example.eth")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +183,8 @@ func TestPublicHostSuffixUsesAnIndependentDNSName(t *testing.T) {
 	if err := json.Unmarshal(adminResponse.Body.Bytes(), &view); adminResponse.Code != http.StatusOK || err != nil {
 		t.Fatalf("site status returned %d: %s", adminResponse.Code, adminResponse.Body)
 	}
-	stableURL := "https://puremix--pin.ethna.me/"
-	snapshotURL := "https://puremix--" + version.ID + "--pin.ethna.me/"
+	stableURL := "https://example--pin.ethna.me/"
+	snapshotURL := "https://example--" + version.ID + "--pin.ethna.me/"
 	if view.URL != stableURL || view.Current == nil || view.Current.URL != snapshotURL {
 		t.Fatalf("unexpected site URLs: %+v", view)
 	}
@@ -202,7 +202,7 @@ func TestScopedGatewaySettingUsesVerifiedSnapshotWhileIPNSIsUnavailable(t *testi
 		origin = "https://pin.ethna.me"
 		api    = origin + "/api/v1/sites"
 		admin  = "an-administrator-testing-token-32"
-		public = "https://puremix.ethna.me/"
+		public = "https://example.ethna.me/"
 		slug   = "customer-site"
 		target = "/ipns/k51qzi5uqu5dibskauhaqkm0kc5esm5p4v5nu7xvy9zfjnybyqydc73qi5g16w"
 	)
@@ -244,8 +244,8 @@ func TestScopedGatewaySettingUsesVerifiedSnapshotWhileIPNSIsUnavailable(t *testi
 	}
 	do(http.MethodGet, origin+"/settings", "", "", http.StatusOK)
 	do(http.MethodGet, api, "", "", http.StatusUnauthorized)
-	do(http.MethodPost, api, admin, `{"slug":"customer-site","source":"puremix.eth"}`, http.StatusCreated)
-	do(http.MethodPost, api, admin, `{"slug":"different-site","source":"puremix.eth"}`, http.StatusCreated)
+	do(http.MethodPost, api, admin, `{"slug":"customer-site","source":"example.eth"}`, http.StatusCreated)
+	do(http.MethodPost, api, admin, `{"slug":"different-site","source":"example.eth"}`, http.StatusCreated)
 	stale, _ := store.get(slug)
 	do(http.MethodPut, api+"/"+slug+"/access", admin, `{"token":"`+key+`"}`, http.StatusNoContent)
 	do(http.MethodPut, api+"/different-site/access", admin, `{"token":"`+key+`"}`, http.StatusConflict)

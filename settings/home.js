@@ -177,7 +177,6 @@ for (const tab of supportTabs) {
     for (const button of supportTabs) button.setAttribute('aria-pressed', String(button === tab));
     for (const panel of support.querySelectorAll('[data-support-panel]')) panel.hidden = panel.dataset.supportPanel !== tab.dataset.supportTab;
     support.querySelector('.kinpin-wordmark').hidden = !guide;
-    support.querySelector('.landing-support-badge').hidden = !guide;
     support.querySelector('.landing-support-top h2').hidden = guide;
   });
 }

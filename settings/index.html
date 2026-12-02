@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>登录 Kinpin</title>
-  <link rel="icon" href="/assets/kinpin.svg" type="image/svg+xml">
+  <title>登录 {{.Name}}</title>
+  <link id="brand-icon" rel="icon" href="{{.IconURL}}">
+  <meta id="brand-meta-color" name="theme-color" content="{{.ThemeColor}}">
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/console.css">
+  {{if .CustomColor}}<link id="brand-theme" rel="stylesheet" href="/brand.css">{{end}}
   <script type="module" src="/settings.js"></script>
 </head>
-<body class="app has-login">
+<body class="app has-login" data-service-name="{{.Name}}">
   <a class="skip-link" href="#main">跳到正文</a>
   <header class="topbar console-topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
+      <a class="brand" href="/" aria-label="{{.Name}} 首页" data-brand-home>{{template "brandMark" .}}<span class="wordmark-name" data-brand-name>{{.Name}}</span></a>
       <nav class="workspace-path" id="workspace-path" aria-label="当前位置" hidden>
         <a href="/console" data-console-link>工作台</a>
         <span aria-hidden="true">/</span>
         <span id="workspace-view" aria-current="page"></span>
       </nav>
-      <nav class="app-nav" aria-label="Kinpin 账户">
+      <nav class="app-nav" aria-label="账户">
         <a id="switch-page" data-console-link href="/activate">开通站点</a>
         <span class="session-label" id="session-label" hidden></span>
         <button type="button" class="secondary compact" id="sign-out" hidden>退出</button>
@@ -28,7 +30,7 @@
   </header>
   <main class="container app-main" id="main">
     <aside class="console-navigation" id="console-navigation" hidden>
-      <a class="brand console-brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
+      <a class="brand console-brand" href="/" aria-label="{{.Name}} 首页" data-brand-home>{{template "brandMark" .}}<span class="wordmark-name" data-brand-name>{{.Name}}</span></a>
       <nav aria-label="工作台导航">
         <div class="navigation-group">
           <p>工作区</p>
@@ -38,6 +40,7 @@
         <div class="navigation-group">
           <p>账户</p>
           <a href="/console/access" data-console-link data-view="access"><img src="/assets/icons/keys.svg" width="18" height="18" alt="">访问与开通</a>
+          <a href="/admin" data-console-link data-view="admin" id="admin-navigation" hidden>超级管理员</a>
         </div>
       </nav>
       <a class="console-help" href="/#workflow">接入指南</a>
@@ -48,7 +51,7 @@
       <section class="login-layout" id="login-panel" aria-labelledby="login-title">
         <div class="login-main">
           <header class="login-heading">
-            <h1 id="login-title" tabindex="-1">登录 Kinpin</h1>
+            <h1 id="login-title" tabindex="-1">登录 {{.Name}}</h1>
             <p class="intro" id="login-intro">查看站点的固定状态、托管网址和历史快照。</p>
           </header>
 
@@ -66,7 +69,7 @@
           </div>
 
           <form class="login-method" id="sign-in" autocomplete="off" hidden>
-            <label for="key">Kinpin 访问令牌</label>
+            <label for="key" id="key-label">访问令牌</label>
             <div class="login-secret">
               <input id="key" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="key-help">
               <button id="reveal-key" type="button" aria-controls="key">显示令牌</button>
@@ -78,7 +81,7 @@
             <p id="login-message" class="message" role="status"></p>
           </form>
 
-          <section class="login-social" aria-labelledby="social-login-label">
+          <section class="login-social" id="login-social" aria-labelledby="social-login-label">
             <h2 id="social-login-label">社交账号登录</h2>
             <div class="login-social-options">
               <button class="secondary" type="button" data-social-provider="google" disabled>使用 Google 登录</button>
@@ -88,18 +91,19 @@
             <p class="message" id="social-login-message" role="status"></p>
           </section>
 
-          <a class="login-guide" href="/#workflow">查看接入指南</a>
+          <div class="login-links">
+            <a class="login-guide" href="/#workflow">查看接入指南</a>
+            <a class="login-guide" id="admin-login-link" href="/admin">管理员登录</a>
+          </div>
         </div>
 
-        <aside class="login-preview" aria-label="Puremix 访问示例">
+        <aside class="login-preview" aria-label="站点访问示例">
           <div class="login-example">
             <span class="example-label">发布来源</span>
-            <code>puremix.eth</code>
+            <code>example.eth</code>
             <div class="example-connector" aria-hidden="true"><span>↓</span></div>
-            <span class="example-label">公共网关</span>
-            <a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">
-              <code>puremix.ethna.me</code>
-            </a>
+            <span class="example-label">托管网址</span>
+            <code class="example-address">example--pin.example</code>
           </div>
         </aside>
       </section>
@@ -124,7 +128,7 @@
         <div class="field" id="activation-code-field">
           <label for="activation-code">开通码</label>
           <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help">
-          <p class="hint" id="activation-code-help">由 Kinpin 管理员提供，每个码可以登记一个站点。</p>
+          <p class="hint" id="activation-code-help">由管理员提供，每个码可以登记一个站点。</p>
         </div>
         <div class="field">
           <label for="activation-source">ENS 或 IPNS 名称</label>
@@ -145,7 +149,7 @@
         <ol>
           <li><strong>登记现有发布地址</strong><span>用同一个 ENS 或 IPNS 名称继续发文章。</span></li>
           <li><strong>等待整站核验</strong><span>在工作台核对本次发布的 CID。</span></li>
-          <li><strong>分享访问链接</strong><span>已核验的站点可从 Kinpin 的在线节点读取。</span></li>
+          <li><strong>分享访问链接</strong><span>已核验的站点由在线节点提供。</span></li>
         </ol>
         <a href="/#workflow">查看工作流程</a>
       </aside>
@@ -237,6 +241,7 @@
             <h2 id="account-title">当前登录方式</h2>
             <p class="wallet-address account-identity" id="account-identity"></p>
             <p class="hint">站点令牌可供发布客户端查询托管状态和触发检查。用钱包或已关联的社交账号登录，可以管理对应的站点。</p>
+            <a id="manage-activation-link" href="/admin" data-console-link hidden>进入超级管理员页面</a>
           </section>
           <section class="card" id="social-claim-panel" aria-labelledby="social-claim-title" hidden>
             <h2 id="social-claim-title">关联已有站点</h2>
@@ -248,7 +253,28 @@
               <p class="message" id="claim-message" role="status"></p>
             </form>
           </section>
-          <section class="card operator-card access-operator" id="operator" aria-labelledby="operator-title" hidden>
+        </section>
+
+        <section class="card" id="admin-required" aria-label="管理员权限" hidden>
+          <h2>需要管理员权限</h2>
+          <p class="hint">退出当前账号后，使用管理员令牌登录。</p>
+          <a href="/console" data-console-link>返回工作台</a>
+        </section>
+
+        <section class="admin-panel" id="admin-panel" aria-label="超级管理员" hidden>
+          <div class="admin-grid">
+            <section class="card" aria-labelledby="admin-sites-title">
+              <h2 id="admin-sites-title">全站站点</h2>
+              <dl class="admin-metrics">
+                <div><dt>已登记</dt><dd id="admin-site-count">0</dd></div>
+                <div><dt>可访问</dt><dd id="admin-ready-count">0</dd></div>
+              </dl>
+              <div class="actions">
+                <a href="/console/sites" data-console-link>管理全部站点</a>
+                <a href="/activate" data-console-link>登记站点</a>
+              </div>
+            </section>
+            <section class="card operator-card" id="operator" aria-labelledby="operator-title">
             <h2 id="operator-title">客户开通</h2>
             <p class="hint">给客户生成一次性开通码，有效期 7 天。</p>
             <div class="actions">
@@ -264,6 +290,50 @@
               <p class="hint" id="activation-expiry"></p>
             </div>
             <p class="message" id="issue-message" role="status"></p>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="brand-settings-title">
+            <div class="list-heading">
+              <h2 id="brand-settings-title">品牌设置</h2>
+              <a href="/" target="_blank" rel="noopener">预览首页</a>
+            </div>
+            <p class="hint">应用到首页、登录页和管理工作台。留空的名称和主色沿用部署配置。</p>
+            <form id="brand-form" autocomplete="off">
+              <fieldset class="brand-fields" disabled>
+                <legend class="sr-only">品牌外观</legend>
+                <div class="field">
+                  <label for="brand-name">品牌名称</label>
+                  <input id="brand-name" type="text" maxlength="48" spellcheck="false" placeholder="Kinpin">
+                </div>
+                <div class="field">
+                  <label for="brand-color">品牌主色</label>
+                  <div class="brand-color-field">
+                    <input type="color" id="brand-color-picker" aria-label="选择主色" value="#ffa500">
+                    <input id="brand-color" type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" spellcheck="false" placeholder="#FFA500">
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="brand-logo">品牌标志</label>
+                  <input id="brand-logo" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help">
+                  <p id="brand-logo-status" class="hint"></p>
+                  <label class="check" id="brand-reset-logo-label" hidden><input id="brand-reset-logo" type="checkbox">恢复部署默认标志</label>
+                </div>
+                <div class="field">
+                  <label for="brand-favicon">浏览器图标</label>
+                  <input id="brand-favicon" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help">
+                  <p id="brand-favicon-status" class="hint"></p>
+                  <label class="check" id="brand-reset-icon-label" hidden><input id="brand-reset-icon" type="checkbox">恢复部署默认图标</label>
+                </div>
+                <p id="brand-file-help" class="hint">PNG、WebP、JPEG、SVG 或 ICO，每个文件最多 2 MiB。</p>
+                <div class="actions">
+                  <button type="submit">保存品牌</button>
+                  <p class="message" id="brand-save-message" role="status"></p>
+                </div>
+              </fieldset>
+            </form>
+            <button class="secondary" id="brand-load-retry" type="button" hidden>重试加载</button>
+            <p class="message" id="brand-load-message" role="status"></p>
           </section>
         </section>
       </section>

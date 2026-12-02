@@ -17,11 +17,11 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 		ipns        = "k51qzi5uqu5dibskauhaqkm0kc5esm5p4v5nu7xvy9zfjnybyqydc73qi5g16w"
 		id          = "12345678-1234-4234-8234-123456789abc"
 		article     = "4C4C23E3-B5E9-467A-A124-0AE43F34C7A7"
-		managerPath = "/api/v1/sites/puremix/comments"
+		managerPath = "/api/v1/sites/example/comments"
 		firstOrigin = "https://first-gateway.example"
 		otherOrigin = "https://other-gateway.example"
 	)
-	for _, source := range []string{"puremix.eth", "ipns://" + ipns} {
+	for _, source := range []string{"example.eth", "ipns://" + ipns} {
 		t.Run(source, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "sites.json")
 			store, err := openStore(file)
@@ -32,7 +32,7 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stale, _, err := store.add("puremix", canonical)
+			stale, _, err := store.add("example", canonical)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,7 +41,7 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 			}
 			ownerToken := "kp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 			hash, _ := customerTokenHash(ownerToken)
-			if err := store.setToken("puremix", hash); err != nil {
+			if err := store.setToken("example", hash); err != nil {
 				t.Fatal(err)
 			}
 			base, err := url.Parse("https://hosting.example")
@@ -70,7 +70,7 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 				}
 				return out
 			}
-			thread := "/api/v1/comments/puremix/" + url.PathEscape(source) + "/" + article
+			thread := "/api/v1/comments/example/" + url.PathEscape(source) + "/" + article
 			request(http.MethodGet, thread, firstOrigin, "", "", http.StatusNotFound)
 			request(http.MethodPut, managerPath+"/settings", "", ownerToken, `{"enabled":true}`, http.StatusOK)
 			preflight := request(http.MethodOptions, thread, firstOrigin, "", "", http.StatusNoContent)
@@ -110,17 +110,17 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, origin := range []string{firstOrigin, otherOrigin} {
-				public := read("/api/v1/comments/puremix/"+canonical+"/"+article, origin, "")
+				public := read("/api/v1/comments/example/"+canonical+"/"+article, origin, "")
 				if len(public) != 1 || public[0].Body != "来自另一个网关的留言" {
 					t.Fatalf("wrong thread for %s: %+v", origin, public)
 				}
 			}
-			request(http.MethodGet, strings.Replace(thread, "/puremix/", "/another-site/", 1), otherOrigin, "", "", http.StatusNotFound)
+			request(http.MethodGet, strings.Replace(thread, "/example/", "/another-site/", 1), otherOrigin, "", "", http.StatusNotFound)
 			reopened, err := openStore(file)
 			if err != nil {
 				t.Fatal(err)
 			}
-			saved, _ := reopened.get("puremix")
+			saved, _ := reopened.get("example")
 			if !saved.CommentsEnabled || len(saved.Comments) != 1 || saved.Comments[0].Status != commentApproved {
 				t.Fatalf("comment changes were not saved: %+v", saved.Comments)
 			}

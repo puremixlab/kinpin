@@ -70,7 +70,7 @@ func (c walletChallenge) expiresAt() time.Time {
 }
 
 func (c walletChallenge) message(origin *url.URL) string {
-	return fmt.Sprintf("%s://%s wants you to sign in with your Ethereum account:\n%s\n\nSign in to Kinpin to manage your hosted sites.\n\nURI: %s\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
+	return fmt.Sprintf("%s://%s wants you to sign in with your Ethereum account:\n%s\n\nSign in to manage your hosted sites.\n\nURI: %s\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
 		origin.Scheme, origin.Host, checksumAddress(c.Address), origin.String(), c.ChainID, c.Nonce,
 		time.Unix(c.IssuedAt, 0).UTC().Format(time.RFC3339), c.expiresAt().Format(time.RFC3339))
 }

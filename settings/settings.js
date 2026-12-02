@@ -1,5 +1,6 @@
 import { renderSite, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
+import { applyBrand, setupBrandEditor } from './brand.js';
 
 const byId = id => document.getElementById(id);
 const signIn = byId('sign-in');
@@ -9,6 +10,7 @@ const loginMessage = byId('login-message');
 const loginPanel = byId('login-panel');
 const loginTitle = byId('login-title');
 const loginMethods = byId('login-methods');
+const defaultKeyHelp = byId('key-help').textContent;
 const methodButtons = [...loginMethods.querySelectorAll('button')];
 const walletLogin = byId('wallet-login');
 const walletButton = byId('wallet-sign-in');
@@ -48,15 +50,23 @@ let walletAddress = '';
 let siteEntries = [];
 let sessionIsAdmin = false;
 
+const serviceName = () => document.body.dataset.serviceName || 'Kinpin';
+const brandEditor = setupBrandEditor({ api, message, onSave: brand => {
+  applyBrand(brand);
+  showPage();
+} });
+
 const pageCopy = {
   activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
   activate: ['登记站点', '填写开通码和已发布的 ENS 或 IPNS 名称。'],
-  adminActivate: ['登记站点', '填写现有站点的发布来源，Kinpin 会开始追踪版本。'],
-  signIn: ['登录 Kinpin', '查看站点的固定状态、托管网址和历史快照。'],
+  adminActivate: ['登记站点', '填写现有站点的发布来源，服务会开始追踪版本。'],
+  signIn: ['', '查看站点的固定状态、托管网址和历史快照。'],
+  adminSignIn: ['超级管理员登录', '使用部署时配置的管理员令牌进入。'],
   detail: ['站点详情', '核对当前提供的版本与本次发布的 CID。'],
   overview: ['概览', '查看站点托管情况和最近核验的版本。'],
   directory: ['站点', '查找已登记的 ENS 或 IPNS 站点，查看固定状态与访问链接。'],
   access: ['访问与开通', '查看当前账户和客户接入方式。'],
+  admin: ['超级管理员', '管理全站站点、客户开通码和品牌外观。'],
 };
 
 const sessionIdentity = () => token || socialRef;
@@ -78,7 +88,7 @@ async function api(path, {
       cache: 'no-store', credentials: cookies ? 'same-origin' : 'omit', redirect: 'error',
     });
   } catch {
-    throw new Error('无法连接 Kinpin，请稍后重试。');
+    throw new Error(`无法连接 ${serviceName()}，请稍后重试。`);
   }
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
@@ -92,7 +102,7 @@ async function api(path, {
       404: '当前登录无法管理这个站点。',
       409: '这个 ENS 名称已经在另一个托管站点开启了公共网关。',
     };
-    const error = new Error(messages[response.status] ?? 'Kinpin 暂时无法处理请求，请稍后重试。');
+    const error = new Error(messages[response.status] ?? '服务暂时无法处理请求，请稍后重试。');
     throw Object.assign(error, { status: response.status, code: failure?.code });
   }
   const payload = response.status === 204 ? null : await response.json();
@@ -157,6 +167,7 @@ key.addEventListener('input', () => message(loginMessage, ''));
 function consolePage() {
   switch (location.pathname) {
     case '/activate': return 'activate';
+    case '/admin': return 'admin';
     case '/console/sites':
     case '/settings': return 'directory';
     case '/console/access': return 'access';
@@ -167,9 +178,12 @@ function consolePage() {
 function showPage(focus = false) {
   const destination = consolePage();
   const registration = destination === 'activate';
+  const adminPage = destination === 'admin';
   const signedIn = Boolean(sessionIdentity()) && !registration;
   const canRegister = registration && hasAccount();
   const showLogin = !signedIn && !canRegister;
+  const adminSignIn = adminPage && showLogin;
+  const manage = adminPage && signedIn && sessionIsAdmin;
   const slug = new URLSearchParams(location.search).get('site');
   const site = signedIn && destination === 'directory'
     ? siteEntries.find(entry => entry.slug === slug) ??
@@ -178,21 +192,23 @@ function showPage(focus = false) {
 
   let view = destination;
   if (registration && sessionIsAdmin) view = 'adminActivate';
-  if (showLogin) view = registration ? 'activateSignIn' : 'signIn';
+  if (showLogin) view = adminSignIn ? 'adminSignIn' : registration ? 'activateSignIn' : 'signIn';
   if (site) view = 'detail';
-  const [title, description] = pageCopy[view];
+  const [currentTitle, description] = pageCopy[view];
+  const title = view === 'signIn' ? `登录 ${serviceName()}` : currentTitle;
 
   const activeHeading = showLogin ? loginTitle : pageTitle;
-  document.title = view === 'signIn' ? title : (site?.slug ?? title) + ' · Kinpin';
+  document.title = view === 'signIn' ? title : (site?.slug ?? title) + ' · ' + serviceName();
   activeHeading.textContent = title;
   byId(showLogin ? 'login-intro' : 'page-intro').textContent = description;
   document.body.classList.toggle('has-login', showLogin);
+  document.body.classList.toggle('admin-login', adminSignIn);
   document.body.classList.toggle('has-console', signedIn);
   byId('main').classList.toggle('is-console', signedIn);
   byId('workspace-path').hidden = !signedIn;
   byId('workspace-view').textContent = signedIn ? title : '';
   byId('console-navigation').hidden = !signedIn;
-  byId('view-toolbar').hidden = !signedIn || destination === 'access';
+  byId('view-toolbar').hidden = !signedIn || destination === 'access' || adminPage;
   refreshSites.hidden = Boolean(site);
   for (const link of document.querySelectorAll('[data-view]')) {
     if (link.dataset.view === destination) link.setAttribute('aria-current', 'page');
@@ -200,8 +216,14 @@ function showPage(focus = false) {
   }
 
   loginPanel.hidden = !showLogin;
-  loginMethods.hidden = registration;
-  if (showLogin && registration) showLoginMethod('wallet');
+  loginMethods.hidden = registration || adminSignIn;
+  byId('login-social').hidden = adminSignIn;
+  byId('admin-login-link').hidden = registration || adminPage;
+  byId('key-label').textContent = adminSignIn ? '管理员令牌' : '访问令牌';
+  byId('key-help').textContent = adminSignIn ? '管理员令牌由部署者配置，可管理整个服务。' : defaultKeyHelp;
+  tokenButton.firstElementChild.textContent = adminSignIn ? '进入管理后台' : '进入工作台';
+  if (adminSignIn) showLoginMethod('token');
+  else if (showLogin && registration) showLoginMethod('wallet');
   byId('page-heading').hidden = showLogin;
   byId('access-panel').hidden = !canRegister;
   activate.hidden = !canRegister;
@@ -216,8 +238,8 @@ function showPage(focus = false) {
   sessionLabel.textContent = walletAddress ? walletAddress.slice(0, 6) + '…' + walletAddress.slice(-4) : identity;
   sessionLabel.title = walletAddress;
   switchPage.hidden = signedIn;
-  switchPage.href = registration ? '/console' : '/activate';
-  switchPage.textContent = registration ? '进入工作台' : '开通站点';
+  switchPage.href = registration || adminSignIn ? '/console' : '/activate';
+  switchPage.textContent = registration || adminSignIn ? '进入工作台' : '开通站点';
 
   workspace.hidden = !signedIn;
   byId('overview-panel').hidden = !signedIn || destination !== 'overview';
@@ -228,7 +250,16 @@ function showPage(focus = false) {
   byId('social-claim-panel').hidden = !socialProvider;
   byId('quick-account-label').textContent = socialProvider ? '关联已有站点' : '访问与开通';
   byId('quick-account-hint').textContent = socialProvider ? '用站点令牌关联到当前账号' : '账户与客户开通码';
-  operator.hidden = !signedIn || !sessionIsAdmin || destination !== 'access';
+  byId('admin-navigation').hidden = !sessionIsAdmin;
+  byId('manage-activation-link').hidden = !sessionIsAdmin;
+  byId('admin-panel').hidden = !manage;
+  byId('admin-required').hidden = !adminPage || !signedIn || sessionIsAdmin;
+  operator.hidden = !manage;
+  if (manage) {
+    byId('admin-site-count').textContent = siteEntries.length;
+    byId('admin-ready-count').textContent = siteEntries.filter(site => site.current).length;
+    brandEditor.load();
+  }
   byId('activation-result').hidden = !site || site.slug !== issuedTokenSlug || !issuedSiteToken.value;
 
   sites.replaceChildren();
@@ -280,7 +311,7 @@ refreshSites.addEventListener('click', async () => {
 async function getWalletSession(feedback) {
   const provider = window.ethereum;
   if (!provider?.request) {
-    throw new Error('请在已连接钱包扩展的浏览器或 MetaMask 内置浏览器中打开 Kinpin。');
+    throw new Error(`请在已连接钱包扩展的浏览器或 MetaMask 内置浏览器中打开 ${serviceName()}。`);
   }
   try {
     message(feedback, '请在钱包中确认连接。');
@@ -292,7 +323,7 @@ async function getWalletSession(feedback) {
     });
     const messageHex = '0x' + Array.from(new TextEncoder().encode(challenge.message),
       byte => byte.toString(16).padStart(2, '0')).join('');
-    message(feedback, '请在钱包中确认 Kinpin 登录签名。');
+    message(feedback, `请在钱包中确认 ${serviceName()} 登录签名。`);
     const signature = await provider.request({ method: 'personal_sign', params: [messageHex, address] });
     const { payload: session } = await api('/api/v1/sites/wallet/verify', {
       method: 'POST', authorization: '', cookies: false, data: { ticket: challenge.ticket, signature },
@@ -451,7 +482,7 @@ walletButton.addEventListener('click', async () => {
   setLoginBusy(true, walletButton, '正在连接钱包…');
   try {
     const session = await getWalletSession(walletMessage);
-    message(walletMessage, '签名已验证，正在进入 Kinpin…');
+    message(walletMessage, `签名已验证，正在进入 ${serviceName()}…`);
     const { payload: entries } = await api('/api/v1/sites', { authorization: 'Bearer ' + session.token });
     token = session.token;
     walletAddress = session.address;
@@ -469,6 +500,7 @@ signIn.addEventListener('submit', async event => {
   event.preventDefault();
   if (tokenButton.disabled || loginPanel.hidden || signIn.hidden) return;
   const suppliedToken = key.value.trim();
+  const adminSignIn = consolePage() === 'admin';
   if (!suppliedToken) {
     message(loginMessage, '请输入访问令牌。', true);
     key.focus();
@@ -478,13 +510,17 @@ signIn.addEventListener('submit', async event => {
   message(loginMessage, '');
   try {
     const { payload: entries, isAdmin } = await api('/api/v1/sites', { authorization: 'Bearer ' + suppliedToken });
+    if (adminSignIn && !isAdmin) {
+      message(loginMessage, '请输入部署时配置的管理员令牌。', true);
+      return;
+    }
     token = suppliedToken;
     showLoginMethod('wallet');
     enterSettings(entries, isAdmin);
   } catch (error) {
     message(loginMessage, error.message, true);
   } finally {
-    setLoginBusy(false, tokenButton, '进入工作台');
+    setLoginBusy(false, tokenButton, adminSignIn ? '进入管理后台' : '进入工作台');
   }
 });
 
@@ -600,6 +636,7 @@ function clearSession() {
   activationAttempt = undefined;
   activate.reset();
   claimSite.reset();
+  brandEditor.reset();
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';
@@ -625,7 +662,7 @@ signOut.addEventListener('click', async () => {
     }
   }
   clearSession();
-  walletButton.focus();
+  (consolePage() === 'admin' ? key : walletButton).focus();
 });
 
 document.addEventListener('click', event => {
@@ -646,6 +683,7 @@ window.ethereum?.on?.('accountsChanged', accounts => {
 });
 
 async function restoreSocialSession() {
+  if (consolePage() === 'admin') return;
   const current = new URL(location.href);
   const loginStatus = current.searchParams.get('socialLogin');
   if (loginStatus) {

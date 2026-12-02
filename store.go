@@ -255,14 +255,22 @@ func (s *siteStore) setToken(slug, hash string) error {
 func (s *siteStore) saveLocked(entry site) error {
 	next := maps.Clone(s.sites)
 	next[entry.Slug] = copySite(entry)
-	file, err := os.CreateTemp(filepath.Dir(s.file), ".sites-*")
+	if err := writeStateFile(s.file, next); err != nil {
+		return err
+	}
+	s.sites = next
+	return nil
+}
+
+func writeStateFile(filename string, value any) error {
+	file, err := os.CreateTemp(filepath.Dir(filename), ".kinpin-state-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
-	if err = encoder.Encode(next); err == nil {
+	if err = encoder.Encode(value); err == nil {
 		err = file.Sync()
 	}
 	if closeErr := file.Close(); err == nil {
@@ -271,9 +279,5 @@ func (s *siteStore) saveLocked(entry site) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(file.Name(), s.file); err != nil {
-		return err
-	}
-	s.sites = next
-	return nil
+	return os.Rename(file.Name(), filename)
 }

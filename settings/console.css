@@ -96,6 +96,9 @@
   padding-block: clamp(1.7rem, 5vh, 4rem);
 }
 .has-login .console-content { width: min(100%, 62rem); }
+.admin-login .console-content { max-width: 33rem; }
+.admin-login .login-layout { grid-template-columns: minmax(0, 1fr); }
+.admin-login .login-preview { display: none; }
 
 .login-layout {
   display: grid;
@@ -141,7 +144,7 @@
   color: var(--ink);
   box-shadow: 0 1px 3px #2625180d;
 }
-.login-methods[hidden] + .login-method { margin-top: 1.35rem; }
+.login-methods[hidden] ~ .login-method { margin-top: 1.35rem; }
 .login-method .hint { font-size: .86rem; }
 .login-submit {
   width: 100%;
@@ -214,9 +217,14 @@
 .login-social .hint { margin-top: .36rem; font-size: .8rem; }
 .login-social .message[data-error] { margin-top: .5rem; }
 .login-social-options button:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
-.login-guide {
-  align-self: flex-start;
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .3rem .75rem;
   margin-top: 1.18rem;
+}
+.login-guide {
   padding-block: .32rem;
   color: var(--muted);
   font-size: .84rem;
@@ -246,18 +254,36 @@
 }
 .example-label { color: #d8dcd0; font-size: .77rem; }
 .login-example code { color: inherit; font-size: clamp(.87rem, 1.45vw, 1.02rem); }
-.example-connector { margin-block: .41rem .45rem; padding-inline-start: .21rem; color: #ffc469; line-height: 1; }
-.login-example a {
-  display: inline-flex;
-  max-width: 100%;
-  gap: .6rem;
-  align-items: center;
-  color: #ffd180;
-  font-weight: 660;
-  text-decoration: none;
+.example-connector { margin-block: .41rem .45rem; padding-inline-start: .21rem; color: var(--brand-highlight, #ffc469); line-height: 1; }
+.login-example .example-address { color: var(--brand-highlight, #ffd180); font-weight: 660; }
+
+.admin-panel { display: grid; gap: 1rem; }
+.admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.admin-metrics { display: flex; gap: 2.2rem; margin-block: .6rem .7rem; }
+.admin-metrics dt { color: var(--muted); font-size: .8rem; }
+.admin-metrics dd { font-size: 1.8rem; font-weight: 690; }
+.brand-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .35rem 1rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .3rem 0 0;
+  border: 0;
 }
-.login-example a:hover { color: #fce8c4; text-decoration: underline; }
-.login-example a:focus-visible { outline-color: #ffda96; }
+.brand-fields > :is(.actions, .hint) { grid-column: 1 / -1; }
+.brand-fields .field { display: grid; align-content: start; gap: .2rem; min-width: 0; }
+.brand-fields input[type=file] { max-width: 100%; margin-block: .35rem .2rem; color: var(--muted); font: inherit; font-size: .82rem; }
+.brand-fields input[type=file]::file-selector-button {
+  padding: .4rem .55rem; border: 1px solid var(--line-strong); border-radius: .42rem;
+  background: var(--soft); color: var(--ink); cursor: pointer;
+}
+.brand-color-field { display: grid; grid-template-columns: 2.55rem minmax(0, 1fr); align-items: center; gap: .48rem; }
+.brand-color-field [type=color] { width: 100%; height: 2.4rem; padding: .18rem; border: 1px solid var(--line-strong); border-radius: .38rem; background: var(--surface); }
+
+@media (max-width: 43rem) {
+  .admin-grid, .brand-fields { grid-template-columns: minmax(0, 1fr); }
+}
 
 .access-grid {
   display: grid;

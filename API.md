@@ -47,6 +47,8 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 | `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 设置是否通过公共网关提供已核验版本 |
 | `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或已关联的账号为站点设置或撤销客户令牌 |
 | `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 关联钱包到已有站点 |
+| `GET /api/v1/admin/brand` | `200`，品牌设置 | 用管理员令牌读取当前名称、主色、标志和图标地址 |
+| `PUT /api/v1/admin/brand` | `200`，品牌设置 | 用管理员令牌保存品牌 |
 
 所有管理请求发往 API 地址的主机名。托管与快照网址使用独立的子域名，可直接用浏览器打开，无需附带令牌。
 
@@ -58,17 +60,17 @@ Host: localhost:8790
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"slug":"puremix","source":"puremix.eth"}
+{"slug":"example","source":"example.eth"}
 ```
 
 | 字段 | 类型 | 规则 |
 | --- | --- | --- |
 | `slug` | 必填字符串 | 1–40 个小写英文字母、数字或连字符。首尾必须是字母或数字，禁止连续两个连字符。它是站点在该服务中的标识，也用于托管网址。 |
-| `source` | 必填字符串 | 接受 `puremix.eth` 这类由 ASCII 标签组成的 ENS 名称、原生 IPNS 公钥名称、`/ipns/<名称>` 或 `ipns://<名称>`。IPNS 公钥名称也支持兼容的旧式 Peer ID。 |
+| `source` | 必填字符串 | 接受 `example.eth` 这类由 ASCII 标签组成的 ENS 名称、原生 IPNS 公钥名称、`/ipns/<名称>` 或 `ipns://<名称>`。IPNS 公钥名称也支持兼容的旧式 Peer ID。 |
 
 管理员登记请求体为单个 JSON 对象，最多 4 KiB，字段为 `slug` 和 `source`。服务端会把 ENS 名称转成小写，并把原生 IPNS 名称统一成规范编码。
 
-- 首次登记返回 `201 Created`，带有 `Location: /api/v1/sites/puremix`，同时排队检查首个快照。
+- 首次登记返回 `201 Created`，带有 `Location: /api/v1/sites/example`，同时排队检查首个快照。
 - 同一 `slug` 和同一规范化 `source` 重复提交返回 `200 OK`，包含现有记录。遇到网络超时，可以用相同参数重试。
 - 同一 `slug` 已绑定另一个来源时返回 `409 Conflict`。请选择其他 `slug`，或使用原先登记的来源。
 
@@ -76,17 +78,17 @@ Content-Type: application/json
 
 ```json
 {
-  "slug": "puremix",
-  "source": "puremix.eth",
+  "slug": "example",
+  "source": "example.eth",
   "status": "syncing",
-  "url": "http://puremix.localhost:8790/",
+  "url": "http://example.localhost:8790/",
   "snapshots": []
 }
 ```
 
 ### 客户自助登记
 
-管理员可以在 [站点设置](https://pin.ethna.me/settings) 签发开通码，也可以用管理员令牌调用 `POST /api/v1/sites/activation-codes`。请求体留空。成功响应包含 `code` 和 `expiresAt`。每个码可以登记一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
+管理员可以在 `/admin` 签发开通码，也可以用管理员令牌调用 `POST /api/v1/sites/activation-codes`。请求体留空。成功响应包含 `code` 和 `expiresAt`。每个码可以登记一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
 
 客户在开通页用钱包或社交账号登录，填入开通码并登记。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。[打开开通页](https://pin.ethna.me/activate)
 
@@ -126,18 +128,18 @@ Content-Type: application/json
 
 ## 检查更新与读取状态
 
-调用 `POST /api/v1/sites/puremix/sync` 时，请求体留空。返回 `202 Accepted` 表示已将站点加入检查队列。用 `GET /api/v1/sites/puremix` 读取检查结果。
+调用 `POST /api/v1/sites/example/sync` 时，请求体留空。返回 `202 Accepted` 表示已将站点加入检查队列。用 `GET /api/v1/sites/example` 读取检查结果。
 
 服务也会定期检查各站点，默认间隔约一分钟，可用 `KINPAGE_HOSTING_CHECK_INTERVAL` 调整。单次检查默认最长三分钟，由 `KINPAGE_HOSTING_SYNC_TIMEOUT` 配置，排队时间另计。
 
-以下是 `GET /api/v1/sites/puremix` 的示例响应。
+以下是 `GET /api/v1/sites/example` 的示例响应。
 
 ```json
 {
-  "slug": "puremix",
-  "source": "puremix.eth",
+  "slug": "example",
+  "source": "example.eth",
   "status": "ready",
-  "url": "http://puremix.localhost:8790/",
+  "url": "http://example.localhost:8790/",
   "lastChecked": "2026-12-02T02:00:01Z",
   "observed": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
   "current": {
@@ -145,7 +147,7 @@ Content-Type: application/json
     "cid": "QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
     "path": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
     "verifiedAt": "2026-12-02T02:00:01Z",
-    "url": "http://puremix--b5bf05abb5238140.localhost:8790/"
+    "url": "http://example--b5bf05abb5238140.localhost:8790/"
   },
   "snapshots": [
     {
@@ -153,7 +155,7 @@ Content-Type: application/json
       "cid": "QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
       "path": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
       "verifiedAt": "2026-12-02T02:00:01Z",
-      "url": "http://puremix--b5bf05abb5238140.localhost:8790/"
+      "url": "http://example--b5bf05abb5238140.localhost:8790/"
     }
   ]
 }
@@ -190,7 +192,7 @@ Content-Type: application/json
 ### 公共网关设置
 
 ```http
-PUT /api/v1/sites/puremix/settings HTTP/1.1
+PUT /api/v1/sites/example/settings HTTP/1.1
 Host: pin.ethna.me
 Authorization: Bearer <token>
 Content-Type: application/json
@@ -198,7 +200,7 @@ Content-Type: application/json
 {"gatewayEnabled":true}
 ```
 
-使用 `false` 关闭。相同请求可以重试。服务已接入公共网关，且站点来源是可用的单级 `.eth` 名称时，返回的站点对象会包含 `gateway`。例如 `{"url":"https://puremix.ethna.me/","enabled":true}`。同一个 ENS 名称可以在一个托管站点启用。
+使用 `false` 关闭。相同请求可以重试。服务已接入公共网关，且站点来源是可用的单级 `.eth` 名称时，返回的站点对象会包含 `gateway`。例如 `{"url":"https://example.gateway.example/","enabled":true}`。同一个 ENS 名称可以在一个托管站点启用。
 
 `enabled` 表示设置已保存。原地址在 ENS 的内容记录与已核验版本的来源一致时由 Kinpin 提供快照，响应头 `X-Kinpin-Snapshot` 包含快照 ID。开关关闭、尚无匹配的已核验版本或服务暂时不可达时，公共网关继续按当前 ENS 记录解析。托管网址和快照网址可以独立使用。
 
@@ -213,7 +215,7 @@ $bytes = New-Object byte[] 32
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $siteToken = 'kp_' + [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-$accessUri = 'https://pin.ethna.me/api/v1/sites/puremix/access'
+$accessUri = 'https://pin.ethna.me/api/v1/sites/example/access'
 Invoke-RestMethod -Method Put -Uri $accessUri -Headers @{ Authorization = "Bearer $adminToken" } `
     -ContentType 'application/json' -Body (@{ token = $siteToken } | ConvertTo-Json -Compress)
 ```
@@ -234,7 +236,7 @@ Invoke-RestMethod -Method Put -Uri $accessUri -Headers @{ Authorization = "Beare
 ## Kinpage 接入顺序
 
 1. **配置服务。** 保存 API 地址、站点 `slug` 和令牌。用 `GET /healthz` 检查连通性，用带令牌的管理请求验证权限。
-2. **接入已登记站点。** 使用客户令牌时，由服务管理员登记站点。自托管时，客户端可以使用管理员令牌自动登记。Windows 端的 `Library.PublishSiteContext` 在发布并保存本地记录后已有 `publisher.Result.IPNS` 和 `publisher.Result.CID`。用 `Result.IPNS` 作 `source`，需要配合公共网关时登记 `puremix.eth` 这样的 ENS 名称。后续发布沿用同一个登记。
+2. **接入已登记站点。** 使用客户令牌时，由服务管理员登记站点。自托管时，客户端可以使用管理员令牌自动登记。Windows 端的 `Library.PublishSiteContext` 在发布并保存本地记录后已有 `publisher.Result.IPNS` 和 `publisher.Result.CID`。用 `Result.IPNS` 作 `source`，需要配合公共网关时登记 `example.eth` 这样的 ENS 名称。后续发布沿用同一个登记。
 3. **每次发布后检查托管。** 本地 IPNS 发布成功后，可在后台调用 `POST /api/v1/sites/{slug}/sync` 加速更新。用 `GET /api/v1/sites/{slug}` 获取进度。将首次登记和手动同步的网络错误显示在托管状态中，本地 IPNS 发布结果单独保留。
 4. **确认本次版本。** 对 Kinpage 直接发布的根目录，预期路径是 `/ipfs/<Result.CID>`。比较时可用 CID 库把两边转成同一种 CID 表示，源指向子目录时也要比较路径。请让发布端保持在线，直到返回的 `current.path` 与本次目标一致。如果这轮检查失败，用户仍可打开已有快照并稍后重试。
 5. **展示网址。** 分享长期入口用 `url`。分享当前这一版用 `current.url`，分享历史记录用 `snapshots[].url`。直接使用服务端返回的完整网址。
