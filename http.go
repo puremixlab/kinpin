@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -23,6 +25,7 @@ type hostingHandler struct {
 	admin          *http.ServeMux
 	gateway        http.Handler
 	walletProofs   *walletProofs
+	social         *socialAuth
 }
 
 type snapshotView struct {
@@ -35,6 +38,7 @@ type siteView struct {
 	Slug            string         `json:"slug"`
 	Source          string         `json:"source"`
 	Wallet          string         `json:"wallet,omitempty"`
+	SocialProviders []string       `json:"socialProviders,omitempty"`
 	Status          string         `json:"status"`
 	URL             string         `json:"url"`
 	Gateway         *gatewayView   `json:"gateway,omitempty"`
@@ -51,9 +55,21 @@ type gatewayView struct {
 }
 
 type siteAccess struct {
-	admin  bool
-	slug   string
-	wallet string
+	admin     bool
+	slug      string
+	wallet    string
+	social    socialAccount
+	socialRef string
+}
+
+func (a siteAccess) hasAccount() bool {
+	return a.wallet != "" || a.social.provider != ""
+}
+
+func (a siteAccess) canView(entry site) bool {
+	return a.admin || (a.slug != "" && a.slug == entry.Slug) ||
+		(a.wallet != "" && a.wallet == entry.Wallet) ||
+		(a.social.hash != "" && entry.SocialAccounts[a.social.provider] == a.social.hash)
 }
 
 type siteAccessKey struct{}
@@ -63,6 +79,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 		cfg: cfg, store: store, tracker: tracker,
 		admin: http.NewServeMux(), gateway: newGatewayProxy(cfg, transport),
 		walletProofs: newWalletProofs(),
+		social:       newSocialAuth(cfg),
 	}
 	s.admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -79,6 +96,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/wallet", s.bindSiteWallet)
 	s.registerSettingsPage()
 	s.registerComments()
+	s.registerSocial()
 	return s
 }
 
@@ -98,10 +116,21 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if !publicAdminPath(r.URL.Path) {
 			access := s.authorize(r)
-			if !access.admin && access.slug == "" && access.wallet == "" {
+			if !access.admin && access.slug == "" && !access.hasAccount() {
 				w.Header().Set("WWW-Authenticate", "Bearer")
 				writeError(w, http.StatusUnauthorized, "valid access token required")
 				return
+			}
+			if access.socialRef != "" {
+				write := r.Method != http.MethodGet && r.Method != http.MethodHead
+				if write && r.Header.Get("Origin") != s.cfg.baseURL.String() {
+					writeError(w, http.StatusForbidden, "signed-in changes must use the Kinpin origin")
+					return
+				}
+				if ref := r.Header.Get("X-Kinpin-Session"); (write || ref != "") && ref != access.socialRef {
+					writeError(w, http.StatusUnauthorized, "social session has changed")
+					return
+				}
 			}
 			r = r.WithContext(context.WithValue(r.Context(), siteAccessKey{}, access))
 		}
@@ -129,7 +158,12 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *hostingHandler) authorize(r *http.Request) siteAccess {
-	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	authorization := r.Header.Get("Authorization")
+	if authorization == "" {
+		session := s.currentSocialSession(r)
+		return siteAccess{social: session.account, socialRef: session.ref}
+	}
+	scheme, token, _ := strings.Cut(authorization, " ")
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {
 		return siteAccess{}
 	}
@@ -165,21 +199,24 @@ func accessForRequest(r *http.Request) siteAccess {
 func (s *hostingHandler) visibleSite(r *http.Request) (site, bool) {
 	slug := r.PathValue("slug")
 	access := accessForRequest(r)
-	if entry, ok := s.store.get(slug); ok && (access.admin || access.slug == slug || (access.wallet != "" && access.wallet == entry.Wallet)) {
+	if entry, ok := s.store.get(slug); ok && access.canView(entry) {
 		return entry, true
 	}
 	return site{}, false
 }
 
 func (s *hostingHandler) listSites(w http.ResponseWriter, r *http.Request) {
-	var entries []site
-	if access := accessForRequest(r); access.admin {
+	access := accessForRequest(r)
+	if access.admin {
 		w.Header().Set("X-Kinpin-Access", "administrator")
-		entries = s.store.list("")
-	} else if access.wallet != "" {
-		entries = s.store.list(access.wallet)
-	} else if entry, ok := s.store.get(access.slug); ok {
-		entries = []site{entry}
+	}
+	var entries []site
+	if access.slug != "" {
+		if entry, ok := s.store.get(access.slug); ok {
+			entries = []site{entry}
+		}
+	} else {
+		entries = s.store.list(access.canView)
 	}
 	views := make([]siteView, 0, len(entries))
 	for _, entry := range entries {
@@ -190,8 +227,8 @@ func (s *hostingHandler) listSites(w http.ResponseWriter, r *http.Request) {
 
 func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 	access := accessForRequest(r)
-	if !access.admin && access.wallet == "" {
-		writeError(w, http.StatusForbidden, "administrator access or wallet sign-in required")
+	if !access.admin && !access.hasAccount() {
+		writeError(w, http.StatusForbidden, "administrator or account sign-in required")
 		return
 	}
 	var input struct {
@@ -234,7 +271,7 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "use kp_ followed by 32 random bytes encoded as base64url")
 			return
 		}
-		entry, created, err = s.store.redeem(input.Slug, source, access.wallet, activationID, hash)
+		entry, created, err = s.store.redeem(input.Slug, source, access, activationID, hash)
 	}
 	switch {
 	case errors.Is(err, errSlugTaken):
@@ -312,8 +349,8 @@ func (s *hostingHandler) updateSettings(w http.ResponseWriter, r *http.Request) 
 
 func (s *hostingHandler) updateAccess(w http.ResponseWriter, r *http.Request) {
 	access := accessForRequest(r)
-	if !access.admin && access.wallet == "" {
-		writeError(w, http.StatusForbidden, "administrator access or wallet sign-in required")
+	if !access.admin && !access.hasAccount() {
+		writeError(w, http.StatusForbidden, "administrator or account sign-in required")
 		return
 	}
 	if _, ok := s.visibleSite(r); !ok {
@@ -365,6 +402,7 @@ func (s *hostingHandler) view(entry site) siteView {
 	view := siteView{
 		CommentsEnabled: entry.CommentsEnabled,
 		Wallet:          entry.Wallet,
+		SocialProviders: slices.Sorted(maps.Keys(entry.SocialAccounts)),
 		Slug:            entry.Slug, Source: entry.Source, Status: "pending", URL: s.siteURL(entry.Slug),
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),

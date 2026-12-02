@@ -10,7 +10,7 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 
 生产实例用 Cloudflare Configuration Rule 为 `pin.ethna.me` 的 `/healthz`、`/api/v1/sites` 和 `/api/v1/sites/` 下的请求关闭 Browser Integrity Check，方便程序访问。API 在 Kinpin 服务端验证令牌。[Cloudflare 按路径配置 Browser Integrity Check](https://developers.cloudflare.com/waf/tools/browser-integrity-check/#disable-selectively)
 
-管理请求使用 `Authorization: Bearer <token>`。钱包挑战和验签接口用于取得客户会话令牌。公开评论读写接口接受匿名请求。JSON 请求使用 `Content-Type: application/json`，响应使用 UTF-8。
+发布客户端使用 `Authorization: Bearer <token>` 访问管理接口。钱包挑战和验签接口用于取得客户会话令牌。Kinpin 网页支持 Google 和 GitHub 登录，使用浏览器会话。公开评论读写接口接受匿名请求。JSON 请求使用 `Content-Type: application/json`，响应使用 UTF-8。
 
 - 服务端的 `KINPAGE_HOSTING_TOKEN` 是管理员令牌，允许登记站点、管理全部站点、签发开通码和发放客户令牌。
 - 客户令牌只允许读取、同步和配置获授权的一个站点。浏览器设置页和 Kinpage 都可以使用该令牌。
@@ -37,15 +37,15 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 | 方法和路径 | 成功响应 | 功能 |
 | --- | --- | --- |
 | `GET /healthz` | `200`，`{"status":"ok"}` | 确认 HTTP 服务可达，无需令牌 |
-| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员或持有钱包会话和开通码的客户登记一个站点 |
+| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员或已登录且持有开通码的客户登记一个站点 |
 | `POST /api/v1/sites/activation-codes` | `201`，开通码和有效期 | 管理员签发一个开通码 |
 | `POST /api/v1/sites/wallet/challenge` | `200`，消息和验签凭据 | 获取一次性钱包登录挑战 |
 | `POST /api/v1/sites/wallet/verify` | `200`，地址和会话令牌 | 提交钱包签名 |
-| `GET /api/v1/sites` | `200`，站点对象数组 | 列出当前令牌可查看的站点，按 `slug` 排序 |
+| `GET /api/v1/sites` | `200`，站点对象数组 | 列出当前登录可查看的站点，按 `slug` 排序 |
 | `GET /api/v1/sites/{slug}` | `200`，站点对象 | 查看状态、当前快照和历史快照 |
 | `POST /api/v1/sites/{slug}/sync` | `202`，站点对象 | 把一次版本检查加入队列 |
 | `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 设置是否通过公共网关提供已核验版本 |
-| `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或关联钱包为站点设置或撤销客户令牌 |
+| `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或已关联的账号为站点设置或撤销客户令牌 |
 | `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 关联钱包到已有站点 |
 
 所有管理请求发往 API 地址的主机名。托管与快照网址使用独立的子域名，可直接用浏览器打开，无需附带令牌。
@@ -88,7 +88,7 @@ Content-Type: application/json
 
 管理员可以在 [站点设置](https://pin.ethna.me/settings) 签发开通码，也可以用管理员令牌调用 `POST /api/v1/sites/activation-codes`。请求体留空。成功响应包含 `code` 和 `expiresAt`。每个码可以登记一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
 
-客户在 [开通页](https://pin.ethna.me/activate) 登录钱包，填入开通码并登记。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。
+客户在开通页用钱包或社交账号登录，填入开通码并登记。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。[打开开通页](https://pin.ethna.me/activate)
 
 ```http
 POST /api/v1/sites HTTP/1.1
@@ -101,7 +101,7 @@ Content-Type: application/json
 
 `token` 用 32 个密码学随机字节生成，编码为无填充的 base64url，并加前缀 `kp_`。保存客户提交的令牌，之后使用 `Authorization: Bearer <token>`。API 返回站点对象，令牌摘要和开通记录留在服务端。
 
-首次成功登记会关联当前钱包、返回 `201` 并消耗该码。在有效期内使用相同钱包、`slug`、规范化来源和站点令牌重试会返回 `200`。已使用的码提交其他资料时返回 `409`，错误 `code` 为 `activation_used`。标识冲突返回 `slug_taken`，客户可以换一个标识重试。开通码无效或过期返回 `400` 和 `invalid_activation`。
+首次成功登记会关联当前账号、返回 `201` 并消耗该码。在有效期内使用关联账号、相同的 `slug`、规范化来源和站点令牌重试会返回 `200`。已使用的码提交其他资料时返回 `409`，错误 `code` 为 `activation_used`。标识冲突返回 `slug_taken`，客户可以换一个标识重试。开通码无效或过期返回 `400` 和 `invalid_activation`。
 
 ### 钱包登录与关联
 
@@ -110,6 +110,19 @@ Content-Type: application/json
 3. 用 `Authorization: Bearer <钱包会话令牌>` 查看地址关联的站点或自助登记。已有站点可通过其站点令牌或管理员令牌调用 `PUT /api/v1/sites/{slug}/wallet`，请求体为 `{"walletSession":"<钱包会话令牌>"}`。
 
 当前验签支持普通 Ethereum 账户的签名恢复。[Sign-In with Ethereum 标准](https://eips.ethereum.org/EIPS/eip-4361)
+
+### 社交账号登录与关联
+
+| 方法和路径 | 功能 |
+| --- | --- |
+| `GET /api/v1/auth/session` | 返回启用的平台。社交账号已登录时附带 `session.provider` 和 `session.ref` |
+| `GET /auth/social/{provider}/start` | 发起浏览器授权，使用 `next` 返回工作台或开通页 |
+| `GET /auth/social/{provider}/callback` | 完成平台回调并写入 HttpOnly 会话 Cookie |
+| `POST /api/v1/auth/logout` | 退出并撤销当前社交会话，成功返回 `204` |
+| `POST /api/v1/sites/claim` | 社交账号提交 `{"token":"<站点令牌>"}` 以关联已有站点 |
+| `DELETE /api/v1/sites/{slug}/social/{provider}` | 使用站点令牌、关联钱包或管理员令牌解除该平台的关联 |
+
+浏览器会话有效期为 8 小时。使用会话的写请求须来自 Kinpin 的相同 Origin，并通过 `X-Kinpin-Session` 提供当前会话的 `ref`。站点对象的 `socialProviders` 字段含已关联的平台名称。
 
 ## 检查更新与读取状态
 

@@ -27,6 +27,7 @@ type config struct {
 	gatewayHost      string
 	interval         time.Duration
 	syncTimeout      time.Duration
+	socialProviders  map[string]oauthCredentials
 }
 
 func main() {
@@ -121,6 +122,10 @@ func readConfig() (config, error) {
 		if label != strings.ToLower(label) || !labelPattern.MatchString(label) {
 			return config{}, errors.New("KINPAGE_HOSTING_BASE_URL must use a lowercase DNS host")
 		}
+	}
+	cfg.socialProviders, err = readSocialConfig(cfg.baseURL)
+	if err != nil {
+		return config{}, err
 	}
 	cfg.publicHostSuffix = os.Getenv("KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX")
 	cfg.ensGatewayDomain = os.Getenv("KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN")

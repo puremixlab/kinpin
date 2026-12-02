@@ -116,7 +116,7 @@ func TestActivationCannotCreateTwoSitesConcurrently(t *testing.T) {
 	for _, slug := range []string{"first-site", "second-site"} {
 		go func() {
 			<-start
-			_, _, err := store.redeem(slug, slug+".eth", "wallet-"+slug, "same-opening", "hash-"+slug)
+			_, _, err := store.redeem(slug, slug+".eth", siteAccess{wallet: "wallet-" + slug}, "same-opening", "hash-"+slug)
 			results <- err
 		}()
 	}
@@ -132,7 +132,7 @@ func TestActivationCannotCreateTwoSitesConcurrently(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if successes != 1 || conflicts != 1 || len(store.list("")) != 1 {
-		t.Fatalf("got %d successful activations, %d conflicts and %d saved sites", successes, conflicts, len(store.list("")))
+	if successes != 1 || conflicts != 1 || len(store.list(nil)) != 1 {
+		t.Fatalf("got %d successful activations, %d conflicts and %d saved sites", successes, conflicts, len(store.list(nil)))
 	}
 }

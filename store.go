@@ -20,6 +20,7 @@ var (
 	errTokenUsed   = errors.New("token is already assigned to another site")
 	errCodeUsed    = errors.New("activation code has already been redeemed")
 	errWalletBound = errors.New("this site already belongs to a wallet")
+	errSocialBound = errors.New("this site already has a different account for this provider")
 )
 
 type siteStore struct {
@@ -52,6 +53,7 @@ func openStore(file string) (*siteStore, error) {
 func copySite(s site) site {
 	s.Snapshots = slices.Clone(s.Snapshots)
 	s.Comments = slices.Clone(s.Comments)
+	s.SocialAccounts = maps.Clone(s.SocialAccounts)
 	return s
 }
 
@@ -62,12 +64,12 @@ func (s *siteStore) get(slug string) (site, bool) {
 	return copySite(entry), ok
 }
 
-func (s *siteStore) list(wallet string) []site {
+func (s *siteStore) list(visible func(site) bool) []site {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := make([]site, 0, len(s.sites))
 	for _, entry := range s.sites {
-		if wallet == "" || entry.Wallet == wallet {
+		if visible == nil || visible(entry) {
 			result = append(result, copySite(entry))
 		}
 	}
@@ -88,12 +90,12 @@ func (s *siteStore) add(slug, source string) (site, bool, error) {
 	return entry, true, s.saveLocked(entry)
 }
 
-func (s *siteStore) redeem(slug, source, wallet, activationID, tokenHash string) (site, bool, error) {
+func (s *siteStore) redeem(slug, source string, access siteAccess, activationID, tokenHash string) (site, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, entry := range s.sites {
 		if entry.ActivationID == activationID {
-			if entry.Slug == slug && entry.Source == source && entry.Wallet == wallet &&
+			if entry.Slug == slug && entry.Source == source && access.canView(entry) &&
 				subtle.ConstantTimeCompare([]byte(entry.TokenHash), []byte(tokenHash)) == 1 {
 				return copySite(entry), false, nil
 			}
@@ -107,8 +109,11 @@ func (s *siteStore) redeem(slug, source, wallet, activationID, tokenHash string)
 		return site{}, false, errTokenUsed
 	}
 	entry := site{
-		Slug: slug, Source: source, Wallet: wallet, ActivationID: activationID, TokenHash: tokenHash,
+		Slug: slug, Source: source, Wallet: access.wallet, ActivationID: activationID, TokenHash: tokenHash,
 		Snapshots: []snapshot{},
+	}
+	if access.social.provider != "" {
+		entry.SocialAccounts = map[string]string{access.social.provider: access.social.hash}
 	}
 	// A single state replacement creates the site and consumes its activation code.
 	return entry, true, s.saveLocked(entry)
@@ -122,6 +127,7 @@ func (s *siteStore) saveSync(entry site) error {
 	entry.GatewayEnabled = current.GatewayEnabled
 	entry.TokenHash = current.TokenHash
 	entry.Wallet = current.Wallet
+	entry.SocialAccounts = current.SocialAccounts
 	entry.CommentsEnabled = current.CommentsEnabled
 	entry.Comments = current.Comments
 	return s.saveLocked(entry)
@@ -142,6 +148,44 @@ func (s *siteStore) bindWallet(slug, wallet string, replace bool) (site, error) 
 	}
 	entry.Wallet = wallet
 	return copySite(entry), s.saveLocked(entry)
+}
+
+func (s *siteStore) bindSocial(tokenHash string, account socialAccount) (site, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	slug := s.slugForTokenLocked(tokenHash)
+	entry, ok := s.sites[slug]
+	if !ok {
+		return site{}, errSiteMissing
+	}
+	bound := entry.SocialAccounts[account.provider]
+	if bound == account.hash {
+		return copySite(entry), nil
+	}
+	if bound != "" {
+		return site{}, errSocialBound
+	}
+	entry = copySite(entry)
+	if entry.SocialAccounts == nil {
+		entry.SocialAccounts = make(map[string]string)
+	}
+	entry.SocialAccounts[account.provider] = account.hash
+	return entry, s.saveLocked(entry)
+}
+
+func (s *siteStore) removeSocial(slug, provider string) (site, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	if !ok {
+		return site{}, errSiteMissing
+	}
+	entry = copySite(entry)
+	if _, bound := entry.SocialAccounts[provider]; !bound {
+		return entry, nil
+	}
+	delete(entry.SocialAccounts, provider)
+	return entry, s.saveLocked(entry)
 }
 
 func (s *siteStore) gatewaySite(source string) (site, bool) {

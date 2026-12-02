@@ -40,10 +40,11 @@
           <a href="/console/access" data-console-link data-view="access"><img src="/assets/icons/keys.svg" width="18" height="18" alt="">访问与开通</a>
         </div>
       </nav>
-      <a class="console-help" href="/#workflow">接入指南 <span aria-hidden="true">↗</span></a>
+      <a class="console-help" href="/#workflow">接入指南</a>
     </aside>
 
     <div class="console-content">
+      <p id="session-message" class="message" role="status"></p>
       <section class="login-layout" id="login-panel" aria-labelledby="login-title">
         <div class="login-main">
           <header class="login-heading">
@@ -59,7 +60,7 @@
           <div class="login-method" id="wallet-login">
             <p class="hint" id="wallet-help">使用 MetaMask 等以太坊钱包签名。签名在链下完成，无需支付 Gas。</p>
             <button class="login-submit" type="button" id="wallet-sign-in" aria-describedby="wallet-help">
-              <span>连接钱包并签名</span><span aria-hidden="true">↗</span>
+              <span>连接钱包并签名</span>
             </button>
             <p id="wallet-message" class="message" role="status"></p>
           </div>
@@ -70,14 +71,24 @@
               <input id="key" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="key-help">
               <button id="reveal-key" type="button" aria-controls="key">显示令牌</button>
             </div>
-            <p class="hint" id="key-help">请输入站点令牌或管理员令牌。</p>
+            <p class="hint" id="key-help">站点令牌在登记时发放，用于管理对应站点和接入 Kinpage。管理员令牌由部署者配置，可管理整个服务。</p>
             <button class="login-submit" type="submit" id="token-sign-in">
-              <span>进入工作台</span><span aria-hidden="true">↗</span>
+              <span>进入工作台</span>
             </button>
             <p id="login-message" class="message" role="status"></p>
           </form>
 
-          <a class="login-guide" href="/#workflow">查看接入指南 <span aria-hidden="true">↗</span></a>
+          <section class="login-social" aria-labelledby="social-login-label">
+            <h2 id="social-login-label">社交账号登录</h2>
+            <div class="login-social-options">
+              <button class="secondary" type="button" data-social-provider="google" disabled>使用 Google 登录</button>
+              <button class="secondary" type="button" data-social-provider="github" disabled>使用 GitHub 登录</button>
+            </div>
+            <p class="hint" id="social-login-help">正在检查可用的登录方式…</p>
+            <p class="message" id="social-login-message" role="status"></p>
+          </section>
+
+          <a class="login-guide" href="/#workflow">查看接入指南</a>
         </div>
 
         <aside class="login-preview" aria-label="Puremix 访问示例">
@@ -87,7 +98,7 @@
             <div class="example-connector" aria-hidden="true"><span>↓</span></div>
             <span class="example-label">公共网关</span>
             <a href="https://puremix.ethna.me" target="_blank" rel="noopener noreferrer">
-              <code>puremix.ethna.me</code><span aria-hidden="true">↗</span>
+              <code>puremix.ethna.me</code>
             </a>
           </div>
         </aside>
@@ -136,7 +147,7 @@
           <li><strong>等待整站核验</strong><span>在工作台核对本次发布的 CID。</span></li>
           <li><strong>分享访问链接</strong><span>已核验的站点可从 Kinpin 的在线节点读取。</span></li>
         </ol>
-        <a href="/#workflow">查看工作流程 <span aria-hidden="true">↗</span></a>
+        <a href="/#workflow">查看工作流程</a>
       </aside>
     </div>
 
@@ -153,7 +164,7 @@
           </section>
           <div class="overview-grid">
             <section class="card activity-panel" aria-labelledby="recent-title">
-              <div class="list-heading"><h2 id="recent-title">最近核验</h2><a href="/console/sites" data-console-link>管理站点 ↗</a></div>
+              <div class="list-heading"><h2 id="recent-title">最近核验</h2><a href="/console/sites" data-console-link>管理站点</a></div>
               <p class="hint snapshot-empty" id="recent-empty">站点通过首次核验后，这里会显示最近的快照。</p>
               <table class="resource-table activity-table" id="recent-table" hidden>
                 <thead><tr><th scope="col">站点</th><th scope="col">内容版本</th><th scope="col">核验时间</th></tr></thead>
@@ -162,8 +173,8 @@
             </section>
             <aside class="card quick-actions" aria-labelledby="quick-actions-title">
               <h2 id="quick-actions-title">快捷操作</h2>
-              <a href="/activate" data-console-link>登记发布来源 <span aria-hidden="true">↗</span><small>已发布的 ENS 或 IPNS 站点</small></a>
-              <a href="/console/access" data-console-link>访问与开通 <span aria-hidden="true">↗</span><small>账户与客户开通码</small></a>
+              <a href="/activate" data-console-link>登记发布来源<small>已发布的 ENS 或 IPNS 站点</small></a>
+              <a href="/console/access" data-console-link><span id="quick-account-label">访问与开通</span><small id="quick-account-hint">账户与客户开通码</small></a>
             </aside>
           </div>
         </section>
@@ -225,14 +236,24 @@
           <section class="card" aria-labelledby="account-title">
             <h2 id="account-title">当前登录方式</h2>
             <p class="wallet-address account-identity" id="account-identity"></p>
-            <p class="hint">站点令牌可供发布客户端查询托管状态和触发检查。钱包签名登录后，可管理该地址关联的站点。</p>
+            <p class="hint">站点令牌可供发布客户端查询托管状态和触发检查。用钱包或已关联的社交账号登录，可以管理对应的站点。</p>
+          </section>
+          <section class="card" id="social-claim-panel" aria-labelledby="social-claim-title" hidden>
+            <h2 id="social-claim-title">关联已有站点</h2>
+            <p class="hint" id="claim-help">使用登记时取得的站点令牌，授权当前社交账号管理这个站点。</p>
+            <form id="claim-site" class="field" autocomplete="off">
+              <label for="claim-token">站点令牌</label>
+              <input id="claim-token" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="claim-help">
+              <button class="secondary" type="submit">关联站点</button>
+              <p class="message" id="claim-message" role="status"></p>
+            </form>
           </section>
           <section class="card operator-card access-operator" id="operator" aria-labelledby="operator-title" hidden>
             <h2 id="operator-title">客户开通</h2>
             <p class="hint">给客户生成一次性开通码，有效期 7 天。</p>
             <div class="actions">
               <button type="button" id="issue-code">生成开通码</button>
-              <a href="/activate" target="_blank" rel="noopener noreferrer">开通页 ↗</a>
+              <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
             </div>
             <div id="issue-result" hidden>
               <label for="issued-activation-code">新开通码</label>
@@ -268,7 +289,7 @@
           <span class="status" data-status></span>
         </div>
         <div class="actions">
-          <a class="button" data-open target="_blank" rel="noopener noreferrer" hidden>打开托管站点 ↗</a>
+          <a class="button" data-open target="_blank" rel="noopener noreferrer" hidden>打开托管站点</a>
           <button class="secondary" type="button" data-sync>检查更新</button>
           <p class="message" data-sync-feedback role="status"></p>
         </div>
@@ -318,6 +339,11 @@
           <button type="button" data-bind-wallet class="secondary" hidden>关联钱包</button>
           <p class="message" data-wallet-feedback role="status"></p>
         </section>
+        <section class="wallet-setting" data-social-setting aria-label="站点社交账号" hidden>
+          <h4>已关联的社交账号</h4>
+          <ul class="site-social-accounts" data-social-accounts></ul>
+        </section>
+        <p class="message" data-social-feedback role="status"></p>
       </section>
 
       <details class="card comment-settings" data-comments>
@@ -356,7 +382,7 @@
       <div class="snapshot-version"><code data-version></code><span class="current-tag" data-active hidden>当前版本</span></div>
       <time data-verified-at></time>
       <div class="address-actions">
-        <a data-version-link target="_blank" rel="noopener noreferrer">打开快照 ↗</a>
+        <a data-version-link target="_blank" rel="noopener noreferrer">打开快照</a>
         <button class="secondary compact" type="button" data-copy-link aria-label="复制快照网址">复制</button>
       </div>
     </li>

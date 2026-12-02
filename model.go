@@ -34,20 +34,21 @@ type snapshot struct {
 }
 
 type site struct {
-	CommentsEnabled bool       `json:"commentsEnabled,omitempty"`
-	Comments        []comment  `json:"comments,omitempty"`
-	Slug            string     `json:"slug"`
-	Source          string     `json:"source"`
-	ActiveID        string     `json:"activeId,omitempty"`
-	ActiveENSTarget string     `json:"activeEnsTarget,omitempty"`
-	GatewayEnabled  bool       `json:"gatewayEnabled,omitempty"`
-	TokenHash       string     `json:"tokenHash,omitempty"`
-	ActivationID    string     `json:"activationId,omitempty"`
-	Wallet          string     `json:"wallet,omitempty"`
-	LastChecked     *time.Time `json:"lastChecked,omitempty"`
-	Observed        string     `json:"observed,omitempty"`
-	LastError       string     `json:"lastError,omitempty"`
-	Snapshots       []snapshot `json:"snapshots"`
+	CommentsEnabled bool              `json:"commentsEnabled,omitempty"`
+	Comments        []comment         `json:"comments,omitempty"`
+	Slug            string            `json:"slug"`
+	Source          string            `json:"source"`
+	ActiveID        string            `json:"activeId,omitempty"`
+	ActiveENSTarget string            `json:"activeEnsTarget,omitempty"`
+	GatewayEnabled  bool              `json:"gatewayEnabled,omitempty"`
+	TokenHash       string            `json:"tokenHash,omitempty"`
+	ActivationID    string            `json:"activationId,omitempty"`
+	Wallet          string            `json:"wallet,omitempty"`
+	SocialAccounts  map[string]string `json:"socialAccounts,omitempty"`
+	LastChecked     *time.Time        `json:"lastChecked,omitempty"`
+	Observed        string            `json:"observed,omitempty"`
+	LastError       string            `json:"lastError,omitempty"`
+	Snapshots       []snapshot        `json:"snapshots"`
 }
 
 func (s site) findSnapshot(id string) (snapshot, bool) {

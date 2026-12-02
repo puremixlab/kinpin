@@ -46,9 +46,11 @@ func publicAdminPath(path string) bool {
 	switch path {
 	case "/healthz", "/api/v1/sites/wallet/challenge", "/api/v1/sites/wallet/verify":
 		return true
+	case "/api/v1/auth/session", "/api/v1/auth/logout":
+		return true
 	default:
 		_, ok := managementAssets[path]
-		return ok || strings.HasPrefix(path, "/assets/")
+		return ok || strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/auth/social/")
 	}
 }
 

@@ -2,7 +2,7 @@
 
 Kinpin 是一个可自托管的 IPFS 站点固定服务。登记一次 ENS 名称或原生 IPNS 名称，服务就会追踪它的更新，并为每个完整版本保留可直接访问的快照地址。发布者继续使用原来的工具发文章，IPNS 私钥留在发布者手里。
 
-站点可以来自 Kinpage 或其他 IPFS 发布工具。客户用以太坊钱包签名登录，通过开通码自行登记并领取站点令牌。发布客户端可接入 [Kinpin API](API.md)。
+站点可以来自 Kinpage 或其他 IPFS 发布工具。客户用以太坊钱包、Google 或 GitHub 登录，通过开通码自行登记并领取站点令牌。发布客户端可接入 [Kinpin API](API.md)。
 
 首页 `/`（也可从 `/sites/` 打开）展示站点固定流程，提供本站的开通与工作台入口。`/activate` 用于登记站点，`/console` 是工作台概览。在 `/console/sites` 可以查找和筛选站点、核对同步结果或复制托管与快照网址，在 `/console/access` 可以查看账户及签发客户开通码。原有的 `/settings` 仍可进入站点管理。详情页可手动检查更新并保存公共网关设置。
 
@@ -54,10 +54,23 @@ go run .
 ### 网页开通
 
 1. 管理员在工作台「访问与开通」用管理员令牌进入，点击「生成开通码」。一个码可以开通一个站点，签发后 7 天内有效。管理员也可通过「登记站点」直接登记，随后按需关联站点钱包。
-2. 客户打开 [Kinpin 开通页](https://pin.ethna.me/activate)，用 MetaMask 等浏览器钱包签名登录，再填入开通码、站点标识及已发布的 ENS 或 IPNS 名称。登记后复制站点令牌供发布客户端使用。
-3. 以后用同一个钱包登录即可查看和管理登记的站点。符合条件的单级 `.eth` 来源可以按需启用公共网关。原生 IPNS 来源可以使用 Kinpin 的托管和快照网址。
+2. 客户从开通页用钱包签名或已启用的社交账号登录，填入开通码、站点标识及已发布的 ENS 或 IPNS 名称。登记后复制站点令牌供发布客户端使用。[Kinpin 开通页](https://pin.ethna.me/activate)
+3. 以后用登记时的账号登录，即可查看和管理站点。符合条件的单级 `.eth` 来源可以按需启用公共网关。原生 IPNS 来源可以使用 Kinpin 的托管和快照网址。
 
 已有站点可以用当前令牌进入设置，在站点卡片点「关联钱包」并签名。钱包登录使用 [Sign-In with Ethereum](https://eips.ethereum.org/EIPS/eip-4361) 格式的链下签名。当前支持普通 Ethereum 钱包账户。
+
+已有站点也可以关联社交账号。用 Google 或 GitHub 登录后，在工作台「访问与开通」输入对应的站点令牌。站点最多可关联一个 Google 账号和一个 GitHub 账号。用站点令牌、关联钱包或管理员令牌进入站点设置，可以解除社交账号关联。
+
+### 启用 Google 和 GitHub 登录
+
+分别注册所需的平台应用。在部署环境的 `.env` 中填入对应的 Client ID 和 Client Secret，再重建并重启 Kinpin 服务。回调地址以 `KINPAGE_HOSTING_BASE_URL` 为源站，拼接各平台对应的路径。下表使用生产域名。
+
+| 平台 | 环境变量 | 回调地址 |
+| --- | --- | --- |
+| Google Web OAuth Client | `KINPIN_GOOGLE_CLIENT_ID` 和 `KINPIN_GOOGLE_CLIENT_SECRET` | `https://pin.ethna.me/auth/social/google/callback` |
+| GitHub OAuth App | `KINPIN_GITHUB_CLIENT_ID` 和 `KINPIN_GITHUB_CLIENT_SECRET` | `https://pin.ethna.me/auth/social/github/callback` |
+
+每个平台可独立启用。社交登录在生产环境使用 HTTPS，本地测试可用 `http://localhost` 搭配预览服务的端口。Kinpin 保存用于匹配站点的账号标识摘要。社交会话保存在服务进程中，服务重启后重新登录，已有的关联继续有效。[Google 配置文档](https://developers.google.com/identity/openid-connect/openid-connect) · [GitHub OAuth App 配置文档](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
 
 ### 管理员通过接口登记
 

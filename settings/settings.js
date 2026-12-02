@@ -1,4 +1,4 @@
-import { renderSite } from './site.js';
+import { renderSite, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 
 const byId = id => document.getElementById(id);
@@ -15,6 +15,12 @@ const walletButton = byId('wallet-sign-in');
 const walletMessage = byId('wallet-message');
 const tokenButton = byId('token-sign-in');
 const revealKey = byId('reveal-key');
+const socialButtons = [...document.querySelectorAll('[data-social-provider]')];
+const socialHelp = byId('social-login-help');
+const socialMessage = byId('social-login-message');
+const sessionMessage = byId('session-message');
+const claimSite = byId('claim-site');
+const claimMessage = byId('claim-message');
 const pageTitle = byId('page-title');
 const sites = byId('sites');
 const workspace = byId('workspace');
@@ -33,6 +39,9 @@ const refreshSites = byId('refresh-sites');
 const workspaceMessage = byId('workspace-message');
 
 let token = '';
+let socialProvider = '';
+let socialRef = '';
+let enabledSocial = new Set();
 let activationAttempt;
 let issuedTokenSlug = '';
 let walletAddress = '';
@@ -40,7 +49,7 @@ let siteEntries = [];
 let sessionIsAdmin = false;
 
 const pageCopy = {
-  activateSignIn: ['开通站点', '先用钱包登录，然后填写开通码和发布来源。'],
+  activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
   activate: ['登记站点', '填写开通码和已发布的 ENS 或 IPNS 名称。'],
   adminActivate: ['登记站点', '填写现有站点的发布来源，Kinpin 会开始追踪版本。'],
   signIn: ['登录 Kinpin', '查看站点的固定状态、托管网址和历史快照。'],
@@ -50,33 +59,44 @@ const pageCopy = {
   access: ['访问与开通', '查看当前账户和客户接入方式。'],
 };
 
-async function api(path, { method = 'GET', data, authorization = `Bearer ${token}` } = {}) {
-  const requestToken = token;
+const sessionIdentity = () => token || socialRef;
+const hasAccount = () => sessionIsAdmin || Boolean(walletAddress || socialProvider);
+
+async function api(path, {
+  method = 'GET', data, authorization = token ? `Bearer ${token}` : '', cookies = !authorization && Boolean(socialProvider),
+  sessionRef = cookies ? socialRef : '',
+} = {}) {
+  const requestSession = sessionIdentity();
   const headers = { Accept: 'application/json' };
   if (authorization) headers.Authorization = authorization;
+  if (sessionRef) headers['X-Kinpin-Session'] = sessionRef;
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {
     response = await fetch(path, {
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-      cache: 'no-store', credentials: 'omit', redirect: 'error',
+      cache: 'no-store', credentials: cookies ? 'same-origin' : 'omit', redirect: 'error',
     });
   } catch {
     throw new Error('无法连接 Kinpin，请稍后重试。');
   }
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
+    if (cookies && response.status === 401 && socialRef && requestSession === socialRef) {
+      clearSession();
+      message(socialMessage, '社交登录已到期，请重新登录。', true);
+    }
     const messages = {
-      401: '令牌无效或已撤销。',
-      403: '当前令牌没有操作权限。',
-      404: '当前令牌无法管理这个站点。',
+      401: cookies ? '登录已到期，请重新登录。' : '令牌无效或已撤销。',
+      403: cookies ? '当前账号没有操作权限。' : '当前令牌没有操作权限。',
+      404: '当前登录无法管理这个站点。',
       409: '这个 ENS 名称已经在另一个托管站点开启了公共网关。',
     };
     const error = new Error(messages[response.status] ?? 'Kinpin 暂时无法处理请求，请稍后重试。');
     throw Object.assign(error, { status: response.status, code: failure?.code });
   }
   const payload = response.status === 204 ? null : await response.json();
-  if (requestToken !== token) throw new Error('登录状态已变更，请重试。');
+  if (requestSession !== sessionIdentity()) throw new Error('登录状态已变更，请重试。');
   return { payload, isAdmin: response.headers.get('X-Kinpin-Access') === 'administrator' };
 }
 
@@ -108,8 +128,24 @@ function showLoginMethod(method) {
 
 function setLoginBusy(busy, button, label) {
   for (const control of [...methodButtons, walletButton, key, revealKey, tokenButton]) control.disabled = busy;
+  updateSocialButtons();
   button.setAttribute('aria-busy', String(busy));
   button.firstElementChild.textContent = label;
+}
+
+function updateSocialButtons() {
+  for (const button of socialButtons) {
+    button.disabled = walletButton.disabled || !enabledSocial.has(button.dataset.socialProvider);
+  }
+}
+
+for (const button of socialButtons) {
+  button.addEventListener('click', () => {
+    const provider = button.dataset.socialProvider;
+    if (!enabledSocial.has(provider)) return;
+    const next = new URLSearchParams({ next: location.pathname + location.search });
+    location.assign(`/auth/social/${provider}/start?${next}`);
+  });
 }
 
 for (const button of methodButtons) {
@@ -131,8 +167,8 @@ function consolePage() {
 function showPage(focus = false) {
   const destination = consolePage();
   const registration = destination === 'activate';
-  const signedIn = Boolean(token) && !registration;
-  const canRegister = registration && Boolean(token) && (sessionIsAdmin || Boolean(walletAddress));
+  const signedIn = Boolean(sessionIdentity()) && !registration;
+  const canRegister = registration && hasAccount();
   const showLogin = !signedIn && !canRegister;
   const slug = new URLSearchParams(location.search).get('site');
   const site = signedIn && destination === 'directory'
@@ -171,11 +207,12 @@ function showPage(focus = false) {
   activate.hidden = !canRegister;
   byId('activation-code-field').hidden = sessionIsAdmin;
   activationCode.required = !sessionIsAdmin;
-  byId('activation-wallet').textContent = sessionIsAdmin ? '管理员登记' : walletAddress;
-  signOut.hidden = !token;
-  const identity = walletAddress || (sessionIsAdmin ? '管理员令牌' : '站点令牌');
+  const identity = walletAddress || (socialProvider ? socialNames[socialProvider] + ' 账号'
+    : sessionIsAdmin ? '管理员令牌' : '站点令牌');
+  byId('activation-wallet').textContent = sessionIsAdmin ? '管理员登记' : identity;
+  signOut.hidden = !sessionIdentity();
   const sessionLabel = byId('session-label');
-  sessionLabel.hidden = !token;
+  sessionLabel.hidden = !sessionIdentity();
   sessionLabel.textContent = walletAddress ? walletAddress.slice(0, 6) + '…' + walletAddress.slice(-4) : identity;
   sessionLabel.title = walletAddress;
   switchPage.hidden = signedIn;
@@ -188,12 +225,15 @@ function showPage(focus = false) {
   byId('detail-panel').hidden = !site;
   byId('account-panel').hidden = !signedIn || destination !== 'access';
   byId('account-identity').textContent = signedIn ? identity : '';
+  byId('social-claim-panel').hidden = !socialProvider;
+  byId('quick-account-label').textContent = socialProvider ? '关联已有站点' : '访问与开通';
+  byId('quick-account-hint').textContent = socialProvider ? '用站点令牌关联到当前账号' : '账户与客户开通码';
   operator.hidden = !signedIn || !sessionIsAdmin || destination !== 'access';
   byId('activation-result').hidden = !site || site.slug !== issuedTokenSlug || !issuedSiteToken.value;
 
   sites.replaceChildren();
   if (site) {
-    const card = renderSite(site, { api, message, getWalletSession, onUpdate: onSiteUpdate });
+    const card = renderSite(site, { api, message, getWalletSession, onUpdate: onSiteUpdate, canDisconnectSocial: !socialProvider });
     bindComments(card, site);
     sites.append(card);
   } else if (signedIn && destination === 'overview') {
@@ -248,14 +288,14 @@ async function getWalletSession(feedback) {
     if (!address) throw new Error('请选择一个以太坊钱包账户。');
     const chainId = BigInt(await provider.request({ method: 'eth_chainId' })).toString();
     const { payload: challenge } = await api('/api/v1/sites/wallet/challenge', {
-      method: 'POST', authorization: '', data: { address, chainId },
+      method: 'POST', authorization: '', cookies: false, data: { address, chainId },
     });
     const messageHex = '0x' + Array.from(new TextEncoder().encode(challenge.message),
       byte => byte.toString(16).padStart(2, '0')).join('');
     message(feedback, '请在钱包中确认 Kinpin 登录签名。');
     const signature = await provider.request({ method: 'personal_sign', params: [messageHex, address] });
     const { payload: session } = await api('/api/v1/sites/wallet/verify', {
-      method: 'POST', authorization: '', data: { ticket: challenge.ticket, signature },
+      method: 'POST', authorization: '', cookies: false, data: { ticket: challenge.ticket, signature },
     });
     const [current] = await provider.request({ method: 'eth_accounts' });
     if (current?.toLowerCase() !== session.address) throw new Error('钱包账户已切换，请重新登录。');
@@ -450,8 +490,8 @@ signIn.addEventListener('submit', async event => {
 
 activate.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!token || (!sessionIsAdmin && !walletAddress)) return;
-  const signingSession = token;
+  if (!hasAccount()) return;
+  const signingSession = sessionIdentity();
   const adminRegistration = sessionIsAdmin;
   const source = byId('activation-source').value.trim();
   const slug = byId('activation-slug').value.trim().toLowerCase();
@@ -467,7 +507,7 @@ activate.addEventListener('submit', async event => {
       data.token = activationAttempt.siteToken;
     }
     const { payload: site } = await api('/api/v1/sites', { method: 'POST', data });
-    if (token !== signingSession) return;
+    if (sessionIdentity() !== signingSession) return;
     activationAttempt = undefined;
     activate.reset();
     byId('site-filter').value = '';
@@ -486,7 +526,7 @@ activate.addEventListener('submit', async event => {
       invalid_source: '请填写有效的 ENS 名称或原生 IPNS 名称。',
       invalid_activation: '开通码无效或已过期，请核对你收到的开通码。',
       slug_taken: '这个站点标识已被使用，请换一个再登记。',
-      activation_used: '这个开通码已使用。可以用登记时的钱包进入站点设置。',
+      activation_used: '这个开通码已使用。可以用登记时的账号进入站点设置。',
       token_taken: '生成的令牌发生冲突，请再次登记。',
     };
     if (error.code === 'token_taken') activationAttempt = undefined;
@@ -496,6 +536,35 @@ activate.addEventListener('submit', async event => {
     message(activationMessage, messages[error.code] ?? fallback, true);
   } finally {
     controls.forEach(control => { control.disabled = false; });
+  }
+});
+
+claimSite.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!socialProvider) return;
+  const field = byId('claim-token');
+  const siteToken = field.value.trim();
+  if (!siteToken) {
+    message(claimMessage, '请输入站点令牌。', true);
+    return;
+  }
+  const submit = claimSite.querySelector('button');
+  submit.disabled = field.disabled = true;
+  message(claimMessage, '正在关联站点…');
+  try {
+    const { payload: site } = await api('/api/v1/sites/claim', { method: 'POST', data: { token: siteToken } });
+    siteEntries = [...siteEntries.filter(entry => entry.slug !== site.slug), site];
+    claimSite.reset();
+    showPage();
+    message(claimMessage, `已关联站点 ${site.slug}。可在站点列表中打开。`);
+  } catch (error) {
+    const errors = {
+      invalid_site_token: '站点令牌无效，请使用登记该站点时取得的令牌。',
+      social_already_bound: '这个站点已关联同一平台的另一个账号。可以用站点令牌登录，在站点设置里解除原有的关联。',
+    };
+    message(claimMessage, errors[error.code] ?? error.message, true);
+  } finally {
+    submit.disabled = field.disabled = false;
   }
 });
 
@@ -525,33 +594,45 @@ document.getElementById('copy-activation-code').addEventListener('click', () => 
 });
 
 function clearSession() {
-  token = walletAddress = issuedTokenSlug = '';
+  token = walletAddress = issuedTokenSlug = socialProvider = socialRef = '';
   sessionIsAdmin = false;
   siteEntries = [];
   activationAttempt = undefined;
   activate.reset();
+  claimSite.reset();
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';
   issuedSiteToken.value = issuedActivationCode.value = '';
   issueResult.hidden = true;
   showLoginMethod('wallet');
-  for (const feedback of [walletMessage, activationMessage, siteListMessage, issueMessage]) {
+  for (const feedback of [walletMessage, activationMessage, siteListMessage, issueMessage, socialMessage, claimMessage, sessionMessage]) {
     message(feedback, '');
   }
   showPage();
 }
 
-signOut.addEventListener('click', () => {
+signOut.addEventListener('click', async () => {
+  if (socialProvider) {
+    signOut.disabled = true;
+    try {
+      await api('/api/v1/auth/logout', { method: 'POST' });
+    } catch (error) {
+      if (socialProvider) message(sessionMessage, '退出尚未完成，请重试。', true);
+      return;
+    } finally {
+      signOut.disabled = false;
+    }
+  }
   clearSession();
   walletButton.focus();
 });
 
 document.addEventListener('click', event => {
   const link = event.target.closest?.('a[data-console-link]');
-  if (!link || !token || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!link || !sessionIdentity() || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const target = new URL(link.href);
-  if (target.pathname === '/activate' && !walletAddress && !sessionIsAdmin) return;
+  if (target.pathname === '/activate' && !hasAccount()) return;
   event.preventDefault();
   if (target.href !== location.href) history.pushState(null, '', target.href);
   showPage(true);
@@ -564,4 +645,42 @@ window.ethereum?.on?.('accountsChanged', accounts => {
   }
 });
 
+async function restoreSocialSession() {
+  const current = new URL(location.href);
+  const loginStatus = current.searchParams.get('socialLogin');
+  if (loginStatus) {
+    const messages = new Map([
+      ['cancelled', '已取消社交账号授权。'],
+      ['expired', '这次登录请求已失效，请再试一次。'],
+      ['busy', '登录请求较多，请稍后重试。'],
+    ]);
+    message(socialMessage, messages.get(loginStatus) ?? '社交登录未完成，请重试。', loginStatus !== 'cancelled');
+    current.searchParams.delete('socialLogin');
+    history.replaceState(history.state, '', current.pathname + current.search + current.hash);
+  }
+  let options;
+  try {
+    ({ payload: options } = await api('/api/v1/auth/session', { authorization: '', cookies: true }));
+  } catch {
+    message(socialHelp, '暂时无法获取社交登录状态。', true);
+    return;
+  }
+  enabledSocial = new Set(options.providers);
+  updateSocialButtons();
+  const unavailable = Object.keys(socialNames).filter(provider => !enabledSocial.has(provider));
+  socialHelp.textContent = unavailable.map(provider => socialNames[provider]).join('、') + ' 登录尚未配置。';
+  socialHelp.hidden = unavailable.length === 0;
+  const session = options.session;
+  if (!session?.ref || !Object.hasOwn(socialNames, session.provider) || sessionIdentity()) return;
+  try {
+    const { payload: entries } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: session.ref });
+    socialProvider = session.provider;
+    socialRef = session.ref;
+    enterSettings(entries, false);
+  } catch (error) {
+    if (!sessionIdentity()) message(socialMessage, error.message, true);
+  }
+}
+
 showPage();
+restoreSocialSession();

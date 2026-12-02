@@ -57,7 +57,7 @@ func (t *tracker) run(ctx context.Context) {
 }
 
 func (t *tracker) scan(ctx context.Context) {
-	for _, entry := range t.store.list("") {
+	for _, entry := range t.store.list(nil) {
 		if ctx.Err() != nil {
 			return
 		}

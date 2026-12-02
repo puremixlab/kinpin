@@ -6,6 +6,7 @@ const states = {
   error: '同步失败',
 };
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+export const socialNames = Object.freeze({ google: 'Google', github: 'GitHub' });
 
 export function showStatus(element, status) {
   element.dataset.state = status;
@@ -38,7 +39,7 @@ function readiness(site) {
   return ['等待首个完整快照', 'Kinpin 将解析发布来源，下载站内文件并核验首页。'];
 }
 
-export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
+export function renderSite(site, { api, message, getWalletSession, onUpdate, canDisconnectSocial }) {
   const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
   const snapshotTemplate = document.getElementById('snapshot-template');
   const part = name => card.querySelector(`[data-${name}]`);
@@ -51,6 +52,8 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
   const feedback = part('message');
   const bind = part('bind-wallet');
   const walletFeedback = part('wallet-feedback');
+  const socialList = part('social-accounts');
+  const socialFeedback = part('social-feedback');
   let current = site;
   let renderedVersions;
 
@@ -81,6 +84,41 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
     }));
   }
 
+  function renderSocialAccounts(providers = []) {
+    const listKey = providers.join(',');
+    if (socialList.dataset.providers === listKey) return;
+    socialList.dataset.providers = listKey;
+    part('social-setting').hidden = providers.length === 0;
+    const rows = providers.filter(provider => Object.hasOwn(socialNames, provider)).map(provider => {
+      const row = document.createElement('li');
+      const label = socialNames[provider];
+      row.textContent = label;
+      if (canDisconnectSocial) {
+        const disconnect = document.createElement('button');
+        disconnect.type = 'button';
+        disconnect.className = 'secondary compact';
+        disconnect.setAttribute('aria-label', `解除 ${label} 关联`);
+        disconnect.textContent = '解除关联';
+        disconnect.addEventListener('click', async () => {
+          disconnect.disabled = true;
+          message(socialFeedback, '正在解除关联…');
+          try {
+            const { payload } = await api(endpoint + '/social/' + provider, { method: 'DELETE' });
+            update(payload);
+            message(socialFeedback, `已解除 ${label} 关联。`);
+          } catch (error) {
+            message(socialFeedback, error.message, true);
+          } finally {
+            disconnect.disabled = false;
+          }
+        });
+        row.append(disconnect);
+      }
+      return row;
+    });
+    socialList.replaceChildren(...rows);
+  }
+
   function show(entry) {
     current = entry;
     showStatus(part('status'), entry.status);
@@ -105,6 +143,7 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
     owner.hidden = !entry.wallet;
     owner.textContent = entry.wallet ?? '';
     bind.hidden = Boolean(entry.wallet);
+    renderSocialAccounts(entry.socialProviders);
     renderSnapshots(entry);
   }
 
