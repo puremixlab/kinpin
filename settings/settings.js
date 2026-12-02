@@ -109,7 +109,10 @@ function showPage(focus = false) {
   document.title = (site?.slug ?? title) + ' · Kinpin';
   pageTitle.textContent = title;
   byId('page-intro').textContent = description;
+  document.body.classList.toggle('has-console', signedIn);
   byId('main').classList.toggle('is-console', signedIn);
+  byId('workspace-path').hidden = !signedIn;
+  byId('workspace-view').textContent = signedIn ? title : '';
   byId('console-navigation').hidden = !signedIn;
   byId('view-toolbar').hidden = !signedIn || destination === 'access';
   refreshSites.hidden = Boolean(site);

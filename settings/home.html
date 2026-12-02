@@ -35,28 +35,36 @@
         </div>
 
         <section class="product-preview" aria-labelledby="product-console-title">
-          <div class="product-console">
-            <header class="product-console-heading">
-              <h2 id="product-console-title"><span class="brand-mark" aria-hidden="true"></span>工作台预览</h2>
-              <a href="/console/sites">查看工作台 <span aria-hidden="true">↗</span></a>
-            </header>
-            <table class="resource-table product-table">
-              <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">访问入口</th></tr></thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Puremix</th>
-                  <td data-label="发布来源"><code>puremix.eth</code></td>
-                  <td data-label="托管状态"><span class="status" data-state="ready">已核验</span></td>
-                  <td data-label="访问入口"><a href="https://puremix.ethna.me/" target="_blank" rel="noopener noreferrer">puremix.ethna.me <span aria-hidden="true">↗</span></a></td>
-                </tr>
-                <tr>
-                  <th scope="row">示例站点</th>
-                  <td data-label="发布来源"><code>IPNS</code></td>
-                  <td data-label="托管状态"><span class="status" data-state="syncing">正在检查</span></td>
-                  <td data-label="访问入口">继续提供已核验的旧版</td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="preview-workspace">
+            <nav class="preview-navigation" aria-label="工作台示例">
+              <span>Kinpin 工作台</span>
+              <a href="/console">概览</a>
+              <a href="/console/sites" aria-current="page">站点</a>
+              <a href="/console/access">访问与开通</a>
+            </nav>
+            <div class="product-console">
+              <header class="product-console-heading">
+                <h2 id="product-console-title">站点管理</h2>
+                <a class="button compact" href="/activate">登记站点 <span aria-hidden="true">+</span></a>
+              </header>
+              <table class="resource-table product-table">
+                <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">托管入口</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Puremix</th>
+                    <td data-label="发布来源"><code>puremix.eth</code></td>
+                    <td data-label="托管状态"><span class="status" data-state="ready">已核验</span></td>
+                    <td data-label="托管入口"><a href="https://puremix.ethna.me/" target="_blank" rel="noopener noreferrer">puremix.ethna.me ↗</a></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">示例站点</th>
+                    <td data-label="发布来源"><code>IPNS</code></td>
+                    <td data-label="托管状态"><span class="status" data-state="syncing">正在检查</span></td>
+                    <td data-label="托管入口">继续提供已核验的旧版</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       </div>

@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>站点工作台 · Kinpin</title>
   <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/console.css">
   <script type="module" src="/settings.js"></script>
 </head>
 <body class="app">
   <a class="skip-link" href="#main">跳到正文</a>
-  <header class="topbar">
+  <header class="topbar console-topbar">
     <div class="container topbar-inner">
       <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
+      <nav class="workspace-path" id="workspace-path" aria-label="当前位置" hidden>
+        <a href="/console" data-console-link>工作台</a>
+        <span aria-hidden="true">/</span>
+        <span id="workspace-view" aria-current="page"></span>
+      </nav>
       <nav class="app-nav" aria-label="Kinpin 账户">
         <a id="switch-page" data-console-link href="/activate">开通站点</a>
         <span class="session-label" id="session-label" hidden></span>
@@ -21,10 +27,17 @@
   </header>
   <main class="container app-main" id="main">
     <aside class="console-navigation" id="console-navigation" hidden>
+      <a class="brand console-brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
       <nav aria-label="工作台导航">
-        <a href="/console" data-console-link data-view="overview">概览</a>
-        <a href="/console/sites" data-console-link data-view="directory">站点</a>
-        <a href="/console/access" data-console-link data-view="access">访问与开通</a>
+        <div class="navigation-group">
+          <p>工作区</p>
+          <a href="/console" data-console-link data-view="overview">概览</a>
+          <a href="/console/sites" data-console-link data-view="directory">站点</a>
+        </div>
+        <div class="navigation-group">
+          <p>账户</p>
+          <a href="/console/access" data-console-link data-view="access">访问与开通</a>
+        </div>
       </nav>
       <a class="console-help" href="/#workflow">接入指南 <span aria-hidden="true">↗</span></a>
     </aside>
@@ -97,21 +110,27 @@
       <section id="workspace" aria-label="站点管理" hidden>
         <p class="message workspace-message" id="workspace-message" role="status"></p>
         <section id="overview-panel" aria-label="概览" hidden>
-          <dl class="metrics" aria-label="站点统计">
-            <div><dt>已登记站点</dt><dd id="site-count">0</dd></div>
-            <div><dt>可访问站点</dt><dd id="verified-count">0</dd></div>
-            <div><dt>已核验快照</dt><dd id="snapshot-count">0</dd></div>
-          </dl>
+          <section class="overview-summary" aria-labelledby="metrics-title">
+            <h2 id="metrics-title">站点统计</h2>
+            <dl class="metrics">
+              <div><dt>已登记站点</dt><dd id="site-count">0</dd></div>
+              <div><dt>可访问站点</dt><dd id="verified-count">0</dd></div>
+              <div><dt>已核验快照</dt><dd id="snapshot-count">0</dd></div>
+            </dl>
+          </section>
           <div class="overview-grid">
-            <section class="card" aria-labelledby="recent-title">
+            <section class="card activity-panel" aria-labelledby="recent-title">
               <div class="list-heading"><h2 id="recent-title">最近核验</h2><a href="/console/sites" data-console-link>管理站点 ↗</a></div>
               <p class="hint snapshot-empty" id="recent-empty">站点通过首次核验后，这里会显示最近的快照。</p>
-              <ul class="recent-list" id="recent-snapshots"></ul>
+              <table class="resource-table activity-table" id="recent-table" hidden>
+                <thead><tr><th scope="col">站点</th><th scope="col">内容版本</th><th scope="col">核验时间</th></tr></thead>
+                <tbody id="recent-snapshots"></tbody>
+              </table>
             </section>
-            <aside class="overview-guide">
-              <h2>托管流程</h2>
-              <p>登记已发布的 ENS 或 IPNS 站点。首次核验完成后，就可以分享托管网址。</p>
-              <a href="/#workflow">打开接入指南 ↗</a>
+            <aside class="card quick-actions" aria-labelledby="quick-actions-title">
+              <h2 id="quick-actions-title">快捷操作</h2>
+              <a href="/activate" data-console-link>登记发布来源 <span aria-hidden="true">↗</span><small>已发布的 ENS 或 IPNS 站点</small></a>
+              <a href="/console/access" data-console-link>访问与开通 <span aria-hidden="true">↗</span><small>账户与客户开通码</small></a>
             </aside>
           </div>
         </section>
@@ -119,11 +138,11 @@
         <section class="card directory-panel" id="directory-panel" aria-label="站点列表" hidden>
           <div class="directory-toolbar">
             <div>
-              <label for="site-filter">查找站点</label>
+              <label class="sr-only" for="site-filter">查找站点</label>
               <input id="site-filter" type="search" placeholder="站点名称或发布来源" spellcheck="false" autocomplete="off">
             </div>
             <div>
-              <label for="site-status-filter">托管状态</label>
+              <label class="sr-only" for="site-status-filter">托管状态</label>
               <select id="site-status-filter">
                 <option value="">所有状态</option>
                 <option value="ready">已核验</option>
@@ -134,9 +153,9 @@
               </select>
             </div>
             <div>
-              <label for="site-sort">排序</label>
+              <label class="sr-only" for="site-sort">排序</label>
               <select id="site-sort">
-                <option value="name">站点名称</option>
+                <option value="name">按站点名称</option>
                 <option value="checked">最近检查</option>
               </select>
             </div>
@@ -200,7 +219,7 @@
 
   <template id="site-row-template">
     <tr>
-      <th scope="row"><a data-row-site data-console-link></a></th>
+      <th scope="row"><span class="resource-name"><span class="resource-icon" aria-hidden="true"></span><a data-row-site data-console-link></a></span></th>
       <td data-label="发布来源"><code data-row-source></code></td>
       <td data-label="托管状态"><span class="status" data-row-status></span></td>
       <td data-label="托管网址"><a data-row-url target="_blank" rel="noopener noreferrer" hidden></a><span class="hint" data-row-pending>等待核验</span></td>

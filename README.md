@@ -1,6 +1,6 @@
 # Kinpin
 
-Kinpage Hosting 是一个可自托管的 IPFS 站点固定服务。登记一次 ENS 名称或原生 IPNS 名称，服务就会追踪它的更新，并为每个完整版本保留可直接访问的快照地址。发布者继续使用原来的工具发文章，IPNS 私钥留在发布者手里。
+Kinpin 是一个可自托管的 IPFS 站点固定服务。登记一次 ENS 名称或原生 IPNS 名称，服务就会追踪它的更新，并为每个完整版本保留可直接访问的快照地址。发布者继续使用原来的工具发文章，IPNS 私钥留在发布者手里。
 
 站点可以来自 Kinpage 或其他 IPFS 发布工具。客户用以太坊钱包签名登录，通过开通码自行登记并领取站点令牌。发布客户端可接入 [Kinpin API](API.md)。
 
@@ -33,6 +33,21 @@ curl.exe -fsS --noproxy localhost --resolve 'localhost:8790:127.0.0.1' 'http://l
 ```
 
 Compose 会运行独立的 Kubo 节点。HTTP 服务监听本机 8790 端口，Kubo 的管理 API 和只读网关都留在容器的回环地址上。
+
+### 前端设计预览
+
+在项目目录运行下面的 PowerShell 命令。使用本终端的 `KINPAGE_HOSTING_TOKEN` 登录控制台，预览的站点状态保存在 `data/design-preview/sites.json`。[打开本地控制台](http://localhost:18879/console)
+
+```powershell
+$env:KINPAGE_HOSTING_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:KINPAGE_HOSTING_LISTEN = '127.0.0.1:18879'
+$env:KINPAGE_HOSTING_BASE_URL = 'http://localhost:18879'
+$env:KINPAGE_HOSTING_STATE_FILE = 'data/design-preview/sites.json'
+$env:KINPIN_DEV_ASSETS = '1'
+go run .
+```
+
+首页在 `settings/home.html`，控制台在 `settings/index.html`，样式在 `settings/settings.css` 和 `settings/console.css`。保存 HTML、CSS 或 JavaScript 后刷新浏览器即可。需要测试实际固定时，可使用上面的 Docker Compose 启动方式。
 
 ## 登记站点
 
@@ -141,7 +156,7 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 只要 ENS 的内容记录仍指向该快照的来源，Kinpin 就能在 IPNS 暂时解析失败时继续提供已固定版本。网关会在关闭设置、尚未核验或 ENS 改指其他来源时按公开记录正常解析。浏览器地址始终使用原来的网关域名。
 
-生产 Compose 覆盖文件将 `KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN` 设为 `ethna.me`。网关的 [Nginx 配置](../ethna-gateway/ethna.me.conf) 统一向 Kinpin 请求已启用的站点。主机名由登记的单级 `.eth` 来源推导，保存设置时无需增加 DNS 记录或更新代理配置。独立部署可以仅使用 Kinpin 的托管和快照网址。
+生产 Compose 覆盖文件将 `KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN` 设为 `ethna.me`。公共网关统一向 Kinpin 请求已启用的站点。主机名由登记的单级 `.eth` 来源推导，保存设置时无需增加 DNS 记录或更新代理配置。独立部署可以仅使用 Kinpin 的托管和快照网址。[Ethna 网关 Nginx 配置](https://github.com/puremixlab/ethna-gateway/blob/main/ethna.me.conf)
 
 ## 在文章页开放评论
 

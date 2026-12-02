@@ -11,19 +11,29 @@ export function renderOverview(entries) {
   const recent = entries.flatMap(site => site.snapshots.map(snapshot => ({ slug: site.slug, snapshot })))
     .sort((a, b) => Date.parse(b.snapshot.verifiedAt) - Date.parse(a.snapshot.verifiedAt))
     .slice(0, 6);
+  document.getElementById('recent-table').hidden = !recent.length;
   document.getElementById('recent-empty').hidden = recent.length > 0;
   document.getElementById('recent-snapshots').replaceChildren(...recent.map(({ slug, snapshot }) => {
-    const row = document.createElement('li');
+    const row = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
     const site = document.createElement('a');
     site.href = siteHref(slug);
     site.dataset.consoleLink = '';
     site.textContent = slug;
+    name.append(site);
+    const version = document.createElement('td');
+    version.dataset.label = '内容版本';
     const cid = document.createElement('code');
     cid.textContent = snapshot.cid;
     cid.title = snapshot.path;
+    version.append(cid);
+    const checked = document.createElement('td');
+    checked.dataset.label = '核验时间';
     const time = document.createElement('time');
     showTime(time, snapshot.verifiedAt);
-    row.append(site, cid, time);
+    checked.append(time);
+    row.append(name, version, checked);
     return row;
   }));
 }
