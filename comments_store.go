@@ -1,0 +1,118 @@
+package main
+
+import (
+	"errors"
+	"slices"
+	"time"
+)
+
+const (
+	commentPending  = "pending"
+	commentApproved = "approved"
+	commentHidden   = "hidden"
+	commentPageSize = 50
+)
+
+var (
+	errCommentMissing  = errors.New("comment not found")
+	errCommentConflict = errors.New("submission ID already belongs to another comment")
+	errCommentsBusy    = errors.New("comment intake is temporarily full")
+)
+
+type comment struct {
+	ID        string    `json:"id"`
+	ArticleID string    `json:"articleId"`
+	Name      string    `json:"name"`
+	Body      string    `json:"body"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type commentPage struct {
+	Comments []comment `json:"comments"`
+	Before   string    `json:"before,omitempty"`
+}
+
+func (s *siteStore) setCommentsEnabled(slug string, enabled bool) (site, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	if !ok {
+		return site{}, errSiteMissing
+	}
+	if entry.CommentsEnabled == enabled {
+		return copySite(entry), nil
+	}
+	entry.CommentsEnabled = enabled
+	return copySite(entry), s.saveLocked(entry)
+}
+
+func (s *siteStore) addComment(slug string, incoming comment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	if !ok || !entry.CommentsEnabled {
+		return errSiteMissing
+	}
+	pending, recent := 0, 0
+	for _, saved := range entry.Comments {
+		if saved.ID == incoming.ID {
+			if saved.ArticleID == incoming.ArticleID && saved.Name == incoming.Name && saved.Body == incoming.Body {
+				return nil
+			}
+			return errCommentConflict
+		}
+		if saved.Status == commentPending {
+			pending++
+		}
+		if incoming.CreatedAt.Sub(saved.CreatedAt) < time.Minute {
+			recent++
+		}
+	}
+	if pending >= 250 || recent >= 20 {
+		return errCommentsBusy
+	}
+	entry.Comments = append(slices.Clone(entry.Comments), incoming)
+	return s.saveLocked(entry)
+}
+
+func (s *siteStore) setCommentStatus(slug, id, status string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	if !ok {
+		return errSiteMissing
+	}
+	index := slices.IndexFunc(entry.Comments, func(c comment) bool { return c.ID == id })
+	if index < 0 {
+		return errCommentMissing
+	}
+	if entry.Comments[index].Status == status {
+		return nil
+	}
+	entry.Comments = slices.Clone(entry.Comments)
+	entry.Comments[index].Status = status
+	return s.saveLocked(entry)
+}
+
+func listComments(entry site, article, status, before string) commentPage {
+	page := commentPage{Comments: make([]comment, 0)}
+	start := len(entry.Comments)
+	if before != "" {
+		start = slices.IndexFunc(entry.Comments, func(c comment) bool {
+			return c.ID == before && (article == "" || c.ArticleID == article)
+		})
+	}
+	for idx := start - 1; idx >= 0; idx-- {
+		c := entry.Comments[idx]
+		if c.Status != status || (article != "" && c.ArticleID != article) {
+			continue
+		}
+		if len(page.Comments) == commentPageSize {
+			page.Before = page.Comments[len(page.Comments)-1].ID
+			break
+		}
+		page.Comments = append(page.Comments, c)
+	}
+	return page
+}

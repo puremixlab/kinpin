@@ -1,0 +1,184 @@
+const states = {
+  pending: '等待同步',
+  syncing: '正在检查',
+  ready: '已核验',
+  degraded: '旧版可访问',
+  error: '同步失败',
+};
+const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function showStatus(element, status) {
+  element.dataset.state = status;
+  element.textContent = states[status] ?? '状态未知';
+}
+
+export function showTime(element, value) {
+  element.dateTime = value;
+  element.textContent = dateFormat.format(new Date(value));
+}
+
+function showLink(link, url) {
+  link.href = url;
+  link.textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
+
+function readiness(site) {
+  if (site.status === 'degraded') {
+    return ['上一个已核验版本仍可访问', '最近一次检查未能完成。你可以查看原因，再次检查发布节点和站点内容。'];
+  }
+  if (site.status === 'syncing') {
+    return ['正在检查发布来源', site.current ? '检查期间，读者仍能打开当前已核验版本。' : '请让发布节点保持在线，直到首次核验通过。'];
+  }
+  if (site.current) {
+    return ['可以从 Kinpin 读取站点', '核对下方版本与本次发布的 CID。内容已核验后，发布节点可以下线。'];
+  }
+  if (site.status === 'error') {
+    return ['首次固定尚未完成', '请查看同步详情，确保发布节点在线后重新检查。'];
+  }
+  return ['等待首个完整快照', 'Kinpin 将解析发布来源，下载站内文件并核验首页。'];
+}
+
+export function renderSite(site, { api, message, getWalletSession, onUpdate }) {
+  const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
+  const snapshotTemplate = document.getElementById('snapshot-template');
+  const part = name => card.querySelector(`[data-${name}]`);
+  const endpoint = '/api/v1/sites/' + encodeURIComponent(site.slug);
+  const sync = part('sync');
+  const syncFeedback = part('sync-feedback');
+  const form = part('settings');
+  const checkbox = part('enabled');
+  const save = form.querySelector('button');
+  const feedback = part('message');
+  const bind = part('bind-wallet');
+  const walletFeedback = part('wallet-feedback');
+  let current = site;
+  let renderedVersions;
+
+  part('name').textContent = site.slug;
+  part('source').textContent = site.source;
+  part('source-type').textContent = site.source.endsWith('.eth') ? 'ENS 发布来源' : 'IPNS 发布来源';
+  form.hidden = !site.gateway;
+  part('gateway-unavailable').hidden = Boolean(site.gateway);
+  checkbox.checked = Boolean(site.gateway?.enabled);
+  if (site.gateway) showLink(part('gateway'), site.gateway.url);
+
+  function renderSnapshots(entry) {
+    const versions = entry.snapshots;
+    const key = [entry.current?.id, ...versions.map(version => version.id)].join('/');
+    if (key === renderedVersions) return;
+    renderedVersions = key;
+    part('snapshot-count').textContent = versions.length ? `${versions.length} 个版本` : '';
+    part('no-snapshots').hidden = versions.length > 0;
+    part('snapshots').replaceChildren(...versions.slice().reverse().map(version => {
+      const row = snapshotTemplate.content.firstElementChild.cloneNode(true);
+      const code = row.querySelector('[data-version]');
+      code.textContent = version.cid;
+      code.title = version.path;
+      row.querySelector('[data-active]').hidden = version.id !== entry.current?.id;
+      showTime(row.querySelector('time'), version.verifiedAt);
+      row.querySelector('[data-version-link]').href = version.url;
+      return row;
+    }));
+  }
+
+  function show(entry) {
+    current = entry;
+    showStatus(part('status'), entry.status);
+    const [title, description] = readiness(entry);
+    part('readiness-title').textContent = title;
+    part('readiness-text').textContent = description;
+    part('sync-error').hidden = !entry.lastError;
+    part('last-error').textContent = entry.lastError ?? '';
+    const open = part('open');
+    const hosted = part('hosted');
+    open.hidden = hosted.hidden = !entry.current;
+    open.href = entry.url;
+    showLink(hosted, entry.url);
+    part('hosted-pending').textContent = entry.current ? '' : '等待首次核验';
+    part('last-checked').hidden = !entry.lastChecked;
+    part('check-pending').textContent = entry.lastChecked ? '' : '尚未检查';
+    if (entry.lastChecked) showTime(part('last-checked'), entry.lastChecked);
+    part('current-path').textContent = entry.current?.path ?? '暂无';
+    part('observed-row').hidden = !entry.observed || entry.observed === entry.current?.path;
+    part('observed').textContent = entry.observed ?? '';
+    const owner = part('owner');
+    owner.hidden = !entry.wallet;
+    owner.textContent = entry.wallet ?? '';
+    bind.hidden = Boolean(entry.wallet);
+    renderSnapshots(entry);
+  }
+
+  function update(entry) {
+    if (!card.isConnected) return;
+    show(entry);
+    onUpdate(entry);
+  }
+
+  async function check(shouldQueue) {
+    if (sync.disabled || !card.isConnected) return;
+    sync.disabled = true;
+    const checkedAt = current.lastChecked;
+    message(syncFeedback, shouldQueue ? '正在请求检查…' : '正在等待核验结果…');
+    try {
+      if (shouldQueue && current.status !== 'syncing') {
+        const { payload } = await api(endpoint + '/sync', { method: 'POST' });
+        update(payload);
+      }
+      for (let attempt = 0; attempt < 12 && card.isConnected; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        if (!card.isConnected) return;
+        const { payload } = await api(endpoint);
+        update(payload);
+        if (payload.lastChecked !== checkedAt && payload.status !== 'syncing') {
+          message(syncFeedback, '已取得本次检查结果。');
+          return;
+        }
+      }
+      message(syncFeedback, '后台仍在处理，可稍后刷新。');
+    } catch (error) {
+      message(syncFeedback, error.message, true);
+    } finally {
+      sync.disabled = false;
+    }
+  }
+
+  sync.addEventListener('click', () => check(true));
+  bind.addEventListener('click', async () => {
+    bind.disabled = true;
+    try {
+      const proof = await getWalletSession(walletFeedback);
+      if (!card.isConnected) return;
+      const { payload } = await api(endpoint + '/wallet', {
+        method: 'PUT', data: { walletSession: proof.token },
+      });
+      update(payload);
+      message(walletFeedback, '已关联。下次可用这个钱包登录。');
+    } catch (error) {
+      message(walletFeedback, error.status === 409 ? '这个站点已经关联了钱包。' : error.message, true);
+    } finally {
+      bind.disabled = false;
+    }
+  });
+  checkbox.addEventListener('change', () => message(feedback, ''));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = checkbox.disabled = true;
+    message(feedback, '正在保存…');
+    try {
+      const { payload } = await api(endpoint + '/settings', {
+        method: 'PUT', data: { gatewayEnabled: checkbox.checked },
+      });
+      update(payload);
+      checkbox.checked = payload.gateway.enabled;
+      message(feedback, checkbox.checked ? '已开启网关快照托管。' : '已关闭网关快照托管。');
+    } catch (error) {
+      message(feedback, error.message, true);
+    } finally {
+      save.disabled = checkbox.disabled = false;
+    }
+  });
+
+  show(site);
+  if (site.status === 'pending' || site.status === 'syncing') queueMicrotask(() => check(false));
+  return card;
+}

@@ -1,0 +1,14 @@
+services:
+  kubo:
+    networks:
+      default: {}
+      proxy:
+        aliases: [kinpin-hosting]
+  hosting:
+    environment:
+      KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN: ${KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN:-ethna.me}
+
+networks:
+  proxy:
+    name: my_net
+    external: true

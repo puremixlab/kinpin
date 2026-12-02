@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>站点工作台 · Kinpin</title>
+  <link rel="stylesheet" href="/settings.css">
+  <script type="module" src="/settings.js"></script>
+</head>
+<body class="app">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/" aria-label="Kinpin 首页"><span class="brand-mark" aria-hidden="true"></span>Kinpin</a>
+      <nav class="app-nav" aria-label="Kinpin 账户">
+        <a id="switch-page" data-console-link href="/activate">开通站点</a>
+        <span class="session-label" id="session-label" hidden></span>
+        <button type="button" class="secondary compact" id="sign-out" hidden>退出</button>
+      </nav>
+    </div>
+  </header>
+  <main class="container app-main" id="main">
+    <aside class="console-navigation" id="console-navigation" hidden>
+      <nav aria-label="工作台导航">
+        <a href="/console" data-console-link data-view="overview">概览</a>
+        <a href="/console/sites" data-console-link data-view="directory">站点</a>
+        <a href="/console/access" data-console-link data-view="access">访问与开通</a>
+      </nav>
+      <a class="console-help" href="/#workflow">接入指南 <span aria-hidden="true">↗</span></a>
+    </aside>
+
+    <div class="console-content">
+      <header class="page-heading">
+        <div>
+          <h1 id="page-title" tabindex="-1">站点工作台</h1>
+          <p class="intro" id="page-intro">登录后查看托管状态、访问链接与历史快照。</p>
+        </div>
+        <div class="page-actions" id="view-toolbar" hidden>
+          <button type="button" class="secondary" id="refresh-sites">刷新</button>
+          <a class="button" href="/activate" data-console-link>登记站点 <span aria-hidden="true">+</span></a>
+        </div>
+      </header>
+
+    <div class="access-grid" id="access-panel">
+      <section class="card access-card" id="wallet-login" aria-labelledby="wallet-title">
+        <h2 id="wallet-title">用钱包登录</h2>
+        <p class="hint">使用 MetaMask 等以太坊钱包签名。登录在链下完成，无需支付 Gas。</p>
+        <button type="button" id="wallet-sign-in">连接钱包并签名 <span aria-hidden="true">↗</span></button>
+        <p id="wallet-message" class="message" role="status"></p>
+        <details id="token-access">
+          <summary>使用访问令牌</summary>
+          <form id="sign-in" autocomplete="off">
+            <label for="key">Kinpin 访问令牌</label>
+            <input id="key" type="password" required spellcheck="false" aria-describedby="key-help">
+            <p class="hint" id="key-help">支持站点令牌和管理员令牌。</p>
+            <button type="submit" class="secondary">进入工作台</button>
+            <p id="login-message" class="message" role="status"></p>
+          </form>
+        </details>
+      </section>
+
+      <form class="card access-card" id="activate" autocomplete="off" aria-labelledby="activate-title" hidden>
+        <div class="form-heading">
+          <h2 id="activate-title">登记发布来源</h2>
+          <p id="activation-wallet" class="wallet-address"></p>
+        </div>
+        <div class="field" id="activation-code-field">
+          <label for="activation-code">开通码</label>
+          <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help">
+          <p class="hint" id="activation-code-help">由 Kinpin 管理员提供，每个码可以登记一个站点。</p>
+        </div>
+        <div class="field">
+          <label for="activation-source">ENS 或 IPNS 名称</label>
+          <input id="activation-source" type="text" required maxlength="260" spellcheck="false" autocapitalize="none" placeholder="example.eth" aria-describedby="activation-source-help">
+          <p class="hint" id="activation-source-help">填写已经发布的站点名称。首次核验完成前，请让发布节点保持在线。</p>
+        </div>
+        <div class="field">
+          <label for="activation-slug">站点标识</label>
+          <input id="activation-slug" type="text" required maxlength="40" spellcheck="false" autocapitalize="none" placeholder="my-site" aria-describedby="activation-slug-help">
+          <p class="hint" id="activation-slug-help">托管网址的一部分。可用 1 到 40 个字母、数字或连字符，首尾须为字母或数字，连字符不能连续。</p>
+        </div>
+        <button type="submit">登记站点</button>
+        <p id="activation-message" class="message" role="status"></p>
+      </form>
+
+      <aside class="access-guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">站点如何就绪</h2>
+        <ol>
+          <li><strong>登记现有发布地址</strong><span>用同一个 ENS 或 IPNS 名称继续发文章。</span></li>
+          <li><strong>等待整站核验</strong><span>在工作台核对本次发布的 CID。</span></li>
+          <li><strong>分享访问链接</strong><span>已核验的站点可从 Kinpin 的在线节点读取。</span></li>
+        </ol>
+        <a href="/#workflow">查看工作流程 <span aria-hidden="true">↗</span></a>
+      </aside>
+    </div>
+
+      <section id="workspace" aria-label="站点管理" hidden>
+        <p class="message workspace-message" id="workspace-message" role="status"></p>
+        <section id="overview-panel" aria-label="概览" hidden>
+          <dl class="metrics" aria-label="站点统计">
+            <div><dt>已登记站点</dt><dd id="site-count">0</dd></div>
+            <div><dt>可访问站点</dt><dd id="verified-count">0</dd></div>
+            <div><dt>已核验快照</dt><dd id="snapshot-count">0</dd></div>
+          </dl>
+          <div class="overview-grid">
+            <section class="card" aria-labelledby="recent-title">
+              <div class="list-heading"><h2 id="recent-title">最近核验</h2><a href="/console/sites" data-console-link>管理站点 ↗</a></div>
+              <p class="hint snapshot-empty" id="recent-empty">站点通过首次核验后，这里会显示最近的快照。</p>
+              <ul class="recent-list" id="recent-snapshots"></ul>
+            </section>
+            <aside class="overview-guide">
+              <h2>托管流程</h2>
+              <p>登记已发布的 ENS 或 IPNS 站点。首次核验完成后，就可以分享托管网址。</p>
+              <a href="/#workflow">打开接入指南 ↗</a>
+            </aside>
+          </div>
+        </section>
+
+        <section class="card directory-panel" id="directory-panel" aria-label="站点列表" hidden>
+          <div class="directory-toolbar">
+            <div>
+              <label for="site-filter">查找站点</label>
+              <input id="site-filter" type="search" placeholder="站点名称或发布来源" spellcheck="false" autocomplete="off">
+            </div>
+            <div>
+              <label for="site-status-filter">托管状态</label>
+              <select id="site-status-filter">
+                <option value="">所有状态</option>
+                <option value="ready">已核验</option>
+                <option value="syncing">正在检查</option>
+                <option value="pending">等待同步</option>
+                <option value="degraded">旧版可访问</option>
+                <option value="error">同步失败</option>
+              </select>
+            </div>
+            <div>
+              <label for="site-sort">排序</label>
+              <select id="site-sort">
+                <option value="name">站点名称</option>
+                <option value="checked">最近检查</option>
+              </select>
+            </div>
+          </div>
+          <p class="hint resource-count" role="status" id="site-list-message"></p>
+          <table class="resource-table" id="site-table">
+            <caption class="sr-only">已登记站点</caption>
+            <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">托管网址</th><th scope="col">上次检查</th></tr></thead>
+            <tbody id="site-list"></tbody>
+          </table>
+          <div class="empty-panel" id="empty-workspace" hidden>
+            <h2 id="empty-title">还没有站点</h2>
+            <p class="hint" id="empty-text"></p>
+            <a class="button" id="empty-activate" href="/activate" data-console-link>登记站点</a>
+          </div>
+        </section>
+
+        <section id="detail-panel" aria-label="站点详情" hidden>
+          <a class="back-link" href="/console/sites" data-console-link>← 所有站点</a>
+      <section class="card token-panel" id="activation-result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">站点已登记</h2>
+        <p class="hint">先保存这次生成的站点令牌。发布客户端可用它查看同步状态。</p>
+        <label for="issued-site-token">站点令牌</label>
+        <div class="secret-row">
+          <input id="issued-site-token" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
+          <button type="button" class="secondary" id="copy-site-token">复制令牌</button>
+        </div>
+        <p class="message" id="token-message" role="status"></p>
+      </section>
+          <div id="sites"></div>
+        </section>
+
+        <section class="account-panel" id="account-panel" aria-label="访问与开通" hidden>
+          <section class="card" aria-labelledby="account-title">
+            <h2 id="account-title">当前登录方式</h2>
+            <p class="wallet-address account-identity" id="account-identity"></p>
+            <p class="hint">站点令牌可供发布客户端查询托管状态和触发检查。钱包签名登录后，可管理该地址关联的站点。</p>
+          </section>
+          <section class="card operator-card access-operator" id="operator" aria-labelledby="operator-title" hidden>
+            <h2 id="operator-title">客户开通</h2>
+            <p class="hint">给客户生成一次性开通码，有效期 7 天。</p>
+            <div class="actions">
+              <button type="button" id="issue-code">生成开通码</button>
+              <a href="/activate" target="_blank" rel="noopener noreferrer">开通页 ↗</a>
+            </div>
+            <div id="issue-result" hidden>
+              <label for="issued-activation-code">新开通码</label>
+              <div class="secret-row">
+                <input id="issued-activation-code" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
+                <button type="button" class="secondary" id="copy-activation-code">复制</button>
+              </div>
+              <p class="hint" id="activation-expiry"></p>
+            </div>
+            <p class="message" id="issue-message" role="status"></p>
+          </section>
+        </section>
+      </section>
+      <noscript><p class="hint">请启用 JavaScript 以登录、登记站点和保存设置。</p></noscript>
+    </div>
+  </main>
+
+  <template id="site-row-template">
+    <tr>
+      <th scope="row"><a data-row-site data-console-link></a></th>
+      <td data-label="发布来源"><code data-row-source></code></td>
+      <td data-label="托管状态"><span class="status" data-row-status></span></td>
+      <td data-label="托管网址"><a data-row-url target="_blank" rel="noopener noreferrer" hidden></a><span class="hint" data-row-pending>等待核验</span></td>
+      <td data-label="上次检查"><time data-row-check></time></td>
+    </tr>
+  </template>
+
+  <template id="site-template">
+    <article class="site-detail">
+      <section class="card site-overview">
+        <div class="site-heading">
+          <div><p class="eyebrow" data-source-type></p><h2 data-name tabindex="-1"></h2><p class="source" data-source></p></div>
+          <span class="status" data-status></span>
+        </div>
+        <div class="actions">
+          <a class="button" data-open target="_blank" rel="noopener noreferrer" hidden>打开托管站点 ↗</a>
+          <button class="secondary" type="button" data-sync>检查更新</button>
+          <p class="message" data-sync-feedback role="status"></p>
+        </div>
+        <div class="readiness">
+          <h3 data-readiness-title></h3>
+          <p data-readiness-text></p>
+          <details data-sync-error hidden><summary>查看同步详情</summary><p data-last-error></p></details>
+        </div>
+        <dl class="site-data">
+          <div><dt>长期托管地址</dt><dd><a data-hosted target="_blank" rel="noopener noreferrer" hidden></a><span data-hosted-pending></span></dd></div>
+          <div><dt>上次检查</dt><dd><time data-last-checked></time><span data-check-pending></span></dd></div>
+          <div class="path-row"><dt>正在提供的已核验版本</dt><dd><code data-current-path></code></dd></div>
+          <div class="path-row" data-observed-row hidden><dt>最近发现的版本</dt><dd><code data-observed></code></dd></div>
+        </dl>
+      </section>
+
+      <section class="card snapshots-panel">
+        <div class="list-heading"><h3>历史快照</h3><span data-snapshot-count class="hint"></span></div>
+        <p class="hint snapshot-empty" data-no-snapshots>首个版本通过核验后，快照会出现在这里。</p>
+        <ul class="snapshot-list" data-snapshots></ul>
+      </section>
+
+      <section class="card site-settings">
+        <h3>站点设置</h3>
+        <form class="gateway" data-settings hidden>
+          <h4>公共网关</h4>
+          <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
+          <label class="check"><input type="checkbox" data-enabled>通过公共网关提供已核验版本</label>
+          <p class="hint">开启后，只要 ENS 仍指向此发布源，读者就能沿用上方网址访问已核验的快照。</p>
+          <div class="actions">
+            <button type="submit" class="secondary">保存网关设置</button>
+            <p class="message" data-message role="status"></p>
+          </div>
+        </form>
+        <p class="hint gateway-unavailable" data-gateway-unavailable hidden>公共网关可用于符合条件的单级 .eth 站点。本站点可使用独立的托管网址。</p>
+        <section class="wallet-setting" aria-label="站点钱包">
+          <h4>站点钱包</h4>
+          <p data-owner class="wallet-address" hidden></p>
+          <button type="button" data-bind-wallet class="secondary" hidden>关联钱包</button>
+          <p class="message" data-wallet-feedback role="status"></p>
+        </section>
+      </section>
+
+      <details class="card comment-settings" data-comments>
+        <summary>文章评论</summary>
+        <form data-comment-toggle>
+          <label class="check"><input type="checkbox">开放文章评论</label>
+          <div class="actions">
+            <button type="submit" class="secondary">保存评论设置</button>
+            <p class="message" data-comment-state role="status"></p>
+          </div>
+        </form>
+        <div data-comment-embed hidden>
+          <p class="hint">将嵌入代码放到 Kinpage「站点设置 → 自定义代码 → Body 结尾」，再发布站点。</p>
+          <label>评论嵌入代码<textarea readonly rows="2" data-comment-code></textarea></label>
+          <button type="button" class="secondary" data-comment-copy>复制代码</button>
+        </div>
+        <div class="actions">
+          <label>留言状态
+            <select data-comment-filter>
+              <option value="pending">待审核</option>
+              <option value="approved">已公开</option>
+              <option value="hidden">已隐藏</option>
+            </select>
+          </label>
+          <button type="button" class="secondary" data-comment-refresh>刷新留言</button>
+        </div>
+        <p class="message" data-comment-feedback role="status"></p>
+        <ul class="comment-queue" data-comment-list></ul>
+        <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
+      </details>
+    </article>
+  </template>
+
+  <template id="snapshot-template">
+    <li>
+      <div class="snapshot-version"><code data-version></code><span class="current-tag" data-active hidden>当前版本</span></div>
+      <time data-verified-at></time>
+      <a data-version-link target="_blank" rel="noopener noreferrer">打开快照 ↗</a>
+    </li>
+  </template>
+</body>
+</html>

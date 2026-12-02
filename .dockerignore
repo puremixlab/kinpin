@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!go.mod
+!go.sum
+!*.go
+!settings/
+!settings/**
+!comments/
+!comments/**

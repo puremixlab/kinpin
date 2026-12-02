@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+/data/
+/kinpage-hosting
+/kinpage-hosting.exe

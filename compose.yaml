@@ -1,0 +1,65 @@
+name: kinpage-hosting
+
+services:
+  kubo:
+    # Kubo v0.43.2
+    image: ipfs/kubo@sha256:31b965f24ee47e3cb3832a5e3973f5102dd643932a9621a8c2fd7dbe5a0a799b
+    command: ["daemon", "--enable-gc"]
+    restart: unless-stopped
+    environment:
+      IPFS_PROFILE: server
+      KINPAGE_HOSTING_ENS_DOH: ${KINPAGE_HOSTING_ENS_DOH:-https://dns.ethna.me/dns-query}
+    ports:
+      - "127.0.0.1:${KINPAGE_HOSTING_PORT:-8790}:8790"
+    volumes:
+      - kubo-data:/data/ipfs
+      - ./configure-kubo.sh:/container-init.d/10-kinpage-hosting.sh:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "ipfs", "diag", "healthy"]
+      interval: 20s
+      timeout: 10s
+      start_period: 25s
+      retries: 3
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  hosting:
+    build: .
+    restart: unless-stopped
+    network_mode: service:kubo
+    depends_on:
+      kubo:
+        condition: service_healthy
+        restart: true
+    environment:
+      KINPAGE_HOSTING_LISTEN: 0.0.0.0:8790
+      KINPAGE_HOSTING_BASE_URL: ${KINPAGE_HOSTING_BASE_URL:-http://localhost:8790}
+      KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX: ${KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX:-}
+      KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN: ${KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN:-}
+      KINPAGE_HOSTING_TOKEN: ${KINPAGE_HOSTING_TOKEN:?Set KINPAGE_HOSTING_TOKEN in .env}
+      KINPAGE_HOSTING_STATE_FILE: /state/sites.json
+      KINPAGE_HOSTING_CHECK_INTERVAL: ${KINPAGE_HOSTING_CHECK_INTERVAL:-1m}
+      KINPAGE_HOSTING_SYNC_TIMEOUT: ${KINPAGE_HOSTING_SYNC_TIMEOUT:-3m}
+    volumes:
+      - hosting-state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kubo-data:
+  hosting-state:

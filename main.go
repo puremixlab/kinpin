@@ -1,0 +1,201 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type config struct {
+	listen           string
+	baseURL          *url.URL
+	publicHostSuffix string
+	ensGatewayDomain string
+	token            string
+	stateFile        string
+	rpcURL           *url.URL
+	gatewayURL       *url.URL
+	gatewayHost      string
+	interval         time.Duration
+	syncTimeout      time.Duration
+}
+
+func main() {
+	cfg, err := readConfig()
+	if err == nil {
+		err = run(cfg)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(cfg config) error {
+	store, err := openStore(cfg.stateFile)
+	if err != nil {
+		return err
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	defer transport.CloseIdleConnections()
+
+	rpcTransport := transport.Clone()
+	rpcTransport.ResponseHeaderTimeout = cfg.syncTimeout
+	defer rpcTransport.CloseIdleConnections()
+
+	node := &kuboNode{
+		rpcURL: cfg.rpcURL, gatewayURL: cfg.gatewayURL, gatewayHost: cfg.gatewayHost,
+		client: &http.Client{Transport: rpcTransport, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+	}
+	tracker := newTracker(store, node, cfg.interval, cfg.syncTimeout)
+	server := &http.Server{
+		Addr: cfg.listen, Handler: newHandler(cfg, store, tracker, transport),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 * 1024,
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	trackerDone := make(chan struct{})
+	go func() {
+		defer close(trackerDone)
+		tracker.run(ctx)
+	}()
+	serverDone := make(chan error, 1)
+	go func() {
+		log.Printf("Kinpage Hosting listening on %s for %s", cfg.listen, cfg.baseURL.Host)
+		serverDone <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverDone:
+		cancel()
+		<-trackerDone
+		return err
+	case <-ctx.Done():
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
+		err := server.Shutdown(shutdownCtx)
+		if err != nil {
+			_ = server.Close()
+		}
+		<-trackerDone
+		return err
+	}
+}
+
+func readConfig() (config, error) {
+	cfg := config{
+		listen:      getenv("KINPAGE_HOSTING_LISTEN", "127.0.0.1:8790"),
+		stateFile:   getenv("KINPAGE_HOSTING_STATE_FILE", "data/sites.json"),
+		token:       os.Getenv("KINPAGE_HOSTING_TOKEN"),
+		gatewayHost: getenv("KINPAGE_HOSTING_KUBO_GATEWAY_HOST", "kinpage-sites.internal"),
+	}
+	if len(cfg.token) < 32 || strings.IndexAny(cfg.token, " \t\r\n") >= 0 {
+		return config{}, errors.New("KINPAGE_HOSTING_TOKEN must have at least 32 characters and no whitespace")
+	}
+	var err error
+	cfg.baseURL, err = originEnv("KINPAGE_HOSTING_BASE_URL", "http://localhost:8790")
+	if err != nil {
+		return config{}, err
+	}
+	if net.ParseIP(cfg.baseURL.Hostname()) != nil {
+		return config{}, errors.New("KINPAGE_HOSTING_BASE_URL must use a DNS host")
+	}
+	if len(cfg.baseURL.Hostname()) > 253 {
+		return config{}, errors.New("KINPAGE_HOSTING_BASE_URL host exceeds 253 characters")
+	}
+	for _, label := range strings.Split(cfg.baseURL.Hostname(), ".") {
+		if label != strings.ToLower(label) || !labelPattern.MatchString(label) {
+			return config{}, errors.New("KINPAGE_HOSTING_BASE_URL must use a lowercase DNS host")
+		}
+	}
+	cfg.publicHostSuffix = os.Getenv("KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX")
+	cfg.ensGatewayDomain = os.Getenv("KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN")
+	if cfg.ensGatewayDomain != "" {
+		if !strings.Contains(cfg.ensGatewayDomain, ".") || len(cfg.ensGatewayDomain) > 189 ||
+			net.ParseIP(cfg.ensGatewayDomain) != nil || cfg.ensGatewayDomain == cfg.baseURL.Hostname() {
+			return config{}, errors.New("KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN must be a separate DNS domain")
+		}
+		for _, label := range strings.Split(cfg.ensGatewayDomain, ".") {
+			if !labelPattern.MatchString(label) {
+				return config{}, errors.New("KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN must use lowercase DNS labels")
+			}
+		}
+	}
+	suffix := cfg.hostedSuffix()
+	if !strings.HasPrefix(suffix, ".") && !strings.HasPrefix(suffix, "--") {
+		return config{}, errors.New("KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX must begin with . or --")
+	}
+	longestHost := strings.Repeat("a", maxSlugLength+2+snapshotIDLength) + suffix
+	if len(longestHost) > 253 {
+		return config{}, errors.New("hosted snapshot name exceeds 253 characters")
+	}
+	for _, label := range strings.Split(longestHost, ".") {
+		if !labelPattern.MatchString(label) {
+			return config{}, errors.New("KINPAGE_HOSTING_PUBLIC_HOST_SUFFIX must produce valid lowercase DNS names")
+		}
+	}
+	cfg.rpcURL, err = originEnv("KINPAGE_HOSTING_KUBO_RPC", "http://127.0.0.1:5001")
+	if err != nil {
+		return config{}, err
+	}
+	cfg.gatewayURL, err = originEnv("KINPAGE_HOSTING_KUBO_GATEWAY", "http://127.0.0.1:8080")
+	if err != nil {
+		return config{}, err
+	}
+	cfg.interval, err = durationEnv("KINPAGE_HOSTING_CHECK_INTERVAL", "1m")
+	if err != nil {
+		return config{}, err
+	}
+	cfg.syncTimeout, err = durationEnv("KINPAGE_HOSTING_SYNC_TIMEOUT", "3m")
+	if err != nil {
+		return config{}, err
+	}
+	return cfg, nil
+}
+
+func (cfg config) hostedSuffix() string {
+	if cfg.publicHostSuffix != "" {
+		return cfg.publicHostSuffix
+	}
+	return "." + cfg.baseURL.Hostname()
+}
+
+func originEnv(name, fallback string) (*url.URL, error) {
+	u, err := url.Parse(getenv(name, fallback))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return nil, fmt.Errorf("%s must be an HTTP or HTTPS origin", name)
+	}
+	u.Path = ""
+	u.RawPath = ""
+	return u, nil
+}
+
+func durationEnv(name, fallback string) (time.Duration, error) {
+	duration, err := time.ParseDuration(getenv(name, fallback))
+	if err != nil || duration < time.Second {
+		return 0, fmt.Errorf("%s must be a duration of at least 1s", name)
+	}
+	return duration, nil
+}
+
+func getenv(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}

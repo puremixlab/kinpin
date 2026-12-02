@@ -1,0 +1,229 @@
+# Kinpage Hosting 接口文档
+
+接口版本为 `/api/v1`。Kinpin 追踪已登记的 ENS 或 IPNS 名称，递归固定整站并核验快照。Kinpage 等客户端可以查询托管进度、保存公共网关设置，以及分享长期托管或指定版本的网址。
+
+## API 地址和认证
+
+管理接口使用部署时设置的 `KINPAGE_HOSTING_BASE_URL`，本机默认是 `http://localhost:8790`。下文以这个地址为例，远程对接请使用部署者提供的 HTTPS 地址。
+
+ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照地址以接口返回的 `url` 为准。
+
+生产实例用 Cloudflare Configuration Rule 为 `pin.ethna.me` 的 `/healthz`、`/api/v1/sites` 和 `/api/v1/sites/` 下的请求关闭 Browser Integrity Check，方便程序访问。API 在 Kinpin 服务端验证令牌。[Cloudflare 按路径配置 Browser Integrity Check](https://developers.cloudflare.com/waf/tools/browser-integrity-check/#disable-selectively)
+
+管理请求使用 `Authorization: Bearer <token>`。钱包挑战和验签接口用于取得客户会话令牌。公开评论读写接口接受匿名请求。JSON 请求使用 `Content-Type: application/json`，响应使用 UTF-8。
+
+- 服务端的 `KINPAGE_HOSTING_TOKEN` 是管理员令牌，允许登记站点、管理全部站点、签发开通码和发放客户令牌。
+- 客户令牌只允许读取、同步和配置获授权的一个站点。浏览器设置页和 Kinpage 都可以使用该令牌。
+- 钱包会话可以管理该地址关联的站点。开通新站点还需提供有效的开通码。
+
+## 文章评论
+
+公开评论与管理端共用 Kinpin 的服务地址。评论归属由已登记的站点标识、固定来源和文章 ID 确定。管理端沿用站点的现有授权范围。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /comments.js` | 加载文章评论组件，提供 `data-slug` 和 `data-site` |
+| `GET /api/v1/comments/{slug}/{source}/{article}` | 获取已公开评论，最新提交在前 |
+| `POST /api/v1/comments/{slug}/{source}/{article}` | 接收匿名留言并返回 HTTP 202 |
+| `OPTIONS /api/v1/comments/{slug}/{source}/{article}` | 浏览器跨域预检 |
+| `PUT /api/v1/sites/{slug}/comments/settings` | 通过 JSON 字段 `enabled` 开启或关闭评论 |
+| `GET /api/v1/sites/{slug}/comments` | 通过 `status` 筛选待审、公开或隐藏的留言 |
+| `PUT /api/v1/sites/{slug}/comments/{id}` | 通过 JSON 字段 `status` 批准公开或隐藏留言 |
+
+投稿使用 JSON，提供 UUID 格式的 `id`、可选 `name` 和正文 `body`。昵称最多 40 个字符，正文最多 800 个字符。同一个投稿 ID 可用相同的内容安全重试。管理端的查询状态为 `pending`、`approved` 或 `hidden`，审核操作接收 `approved` 或 `hidden`。列表每页最多返回 50 条，响应包括 `comments` 数组和可选的 `before` 游标。每个站点每分钟可接收 20 条新留言，待审核队列上限为 250 条。
+
+## 接口一览
+
+| 方法和路径 | 成功响应 | 功能 |
+| --- | --- | --- |
+| `GET /healthz` | `200`，`{"status":"ok"}` | 确认 HTTP 服务可达，无需令牌 |
+| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员或持有钱包会话和开通码的客户登记一个站点 |
+| `POST /api/v1/sites/activation-codes` | `201`，开通码和有效期 | 管理员签发一个开通码 |
+| `POST /api/v1/sites/wallet/challenge` | `200`，消息和验签凭据 | 获取一次性钱包登录挑战 |
+| `POST /api/v1/sites/wallet/verify` | `200`，地址和会话令牌 | 提交钱包签名 |
+| `GET /api/v1/sites` | `200`，站点对象数组 | 列出当前令牌可查看的站点，按 `slug` 排序 |
+| `GET /api/v1/sites/{slug}` | `200`，站点对象 | 查看状态、当前快照和历史快照 |
+| `POST /api/v1/sites/{slug}/sync` | `202`，站点对象 | 把一次版本检查加入队列 |
+| `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 设置是否通过公共网关提供已核验版本 |
+| `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或关联钱包为站点设置或撤销客户令牌 |
+| `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 关联钱包到已有站点 |
+
+所有管理请求发往 API 地址的主机名。托管与快照网址使用独立的子域名，可直接用浏览器打开，无需附带令牌。
+
+## 登记站点
+
+```http
+POST /api/v1/sites HTTP/1.1
+Host: localhost:8790
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"slug":"puremix","source":"puremix.eth"}
+```
+
+| 字段 | 类型 | 规则 |
+| --- | --- | --- |
+| `slug` | 必填字符串 | 1–40 个小写英文字母、数字或连字符。首尾必须是字母或数字，禁止连续两个连字符。它是站点在该服务中的标识，也用于托管网址。 |
+| `source` | 必填字符串 | 接受 `puremix.eth` 这类由 ASCII 标签组成的 ENS 名称、原生 IPNS 公钥名称、`/ipns/<名称>` 或 `ipns://<名称>`。IPNS 公钥名称也支持兼容的旧式 Peer ID。 |
+
+管理员登记请求体为单个 JSON 对象，最多 4 KiB，字段为 `slug` 和 `source`。服务端会把 ENS 名称转成小写，并把原生 IPNS 名称统一成规范编码。
+
+- 首次登记返回 `201 Created`，带有 `Location: /api/v1/sites/puremix`，同时排队检查首个快照。
+- 同一 `slug` 和同一规范化 `source` 重复提交返回 `200 OK`，包含现有记录。遇到网络超时，可以用相同参数重试。
+- 同一 `slug` 已绑定另一个来源时返回 `409 Conflict`。请选择其他 `slug`，或使用原先登记的来源。
+
+典型缩略响应如下。首个快照通过核验前，`current` 字段省略。
+
+```json
+{
+  "slug": "puremix",
+  "source": "puremix.eth",
+  "status": "syncing",
+  "url": "http://puremix.localhost:8790/",
+  "snapshots": []
+}
+```
+
+### 客户自助登记
+
+管理员可以在 [站点设置](https://pin.ethna.me/settings) 签发开通码，也可以用管理员令牌调用 `POST /api/v1/sites/activation-codes`。请求体留空。成功响应包含 `code` 和 `expiresAt`。每个码可以登记一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
+
+客户在 [开通页](https://pin.ethna.me/activate) 登录钱包，填入开通码并登记。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。
+
+```http
+POST /api/v1/sites HTTP/1.1
+Host: pin.ethna.me
+Authorization: Bearer <钱包会话令牌>
+Content-Type: application/json
+
+{"slug":"my-site","source":"example.eth","activationCode":"ka_<开通码>","token":"kp_<base64url>"}
+```
+
+`token` 用 32 个密码学随机字节生成，编码为无填充的 base64url，并加前缀 `kp_`。保存客户提交的令牌，之后使用 `Authorization: Bearer <token>`。API 返回站点对象，令牌摘要和开通记录留在服务端。
+
+首次成功登记会关联当前钱包、返回 `201` 并消耗该码。在有效期内使用相同钱包、`slug`、规范化来源和站点令牌重试会返回 `200`。已使用的码提交其他资料时返回 `409`，错误 `code` 为 `activation_used`。标识冲突返回 `slug_taken`，客户可以换一个标识重试。开通码无效或过期返回 `400` 和 `invalid_activation`。
+
+### 钱包登录与关联
+
+1. 调用 `POST /api/v1/sites/wallet/challenge`，提交 `address` 和十进制字符串 `chainId`。响应包含 Sign-In with Ethereum `message` 和 `ticket`。
+2. 通过钱包对原样消息执行 `personal_sign`，调用 `POST /api/v1/sites/wallet/verify` 提交 `ticket` 和 `signature`。链下挑战在 5 分钟内有效，且每个挑战仅可验签一次。成功响应中的 `token` 是有效期 8 小时的钱包会话。
+3. 用 `Authorization: Bearer <钱包会话令牌>` 查看地址关联的站点或自助登记。已有站点可通过其站点令牌或管理员令牌调用 `PUT /api/v1/sites/{slug}/wallet`，请求体为 `{"walletSession":"<钱包会话令牌>"}`。
+
+当前验签支持普通 Ethereum 账户的签名恢复。[Sign-In with Ethereum 标准](https://eips.ethereum.org/EIPS/eip-4361)
+
+## 检查更新与读取状态
+
+调用 `POST /api/v1/sites/puremix/sync` 时，请求体留空。返回 `202 Accepted` 表示已将站点加入检查队列。用 `GET /api/v1/sites/puremix` 读取检查结果。
+
+服务也会定期检查各站点，默认间隔约一分钟，可用 `KINPAGE_HOSTING_CHECK_INTERVAL` 调整。单次检查默认最长三分钟，由 `KINPAGE_HOSTING_SYNC_TIMEOUT` 配置，排队时间另计。
+
+以下是 `GET /api/v1/sites/puremix` 的示例响应。
+
+```json
+{
+  "slug": "puremix",
+  "source": "puremix.eth",
+  "status": "ready",
+  "url": "http://puremix.localhost:8790/",
+  "lastChecked": "2026-12-02T02:00:01Z",
+  "observed": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
+  "current": {
+    "id": "b5bf05abb5238140",
+    "cid": "QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
+    "path": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
+    "verifiedAt": "2026-12-02T02:00:01Z",
+    "url": "http://puremix--b5bf05abb5238140.localhost:8790/"
+  },
+  "snapshots": [
+    {
+      "id": "b5bf05abb5238140",
+      "cid": "QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
+      "path": "/ipfs/QmRzyJsLxEaNfnQxH1iSFmE67L4JjW3HnABTeJ8KYC4WPE",
+      "verifiedAt": "2026-12-02T02:00:01Z",
+      "url": "http://puremix--b5bf05abb5238140.localhost:8790/"
+    }
+  ]
+}
+```
+
+### 站点对象
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `slug` | string | 登记的站点标识 |
+| `source` | string | 规范化后的 ENS 或 IPNS 名称 |
+| `status` | string | 当前同步状态，见下表 |
+| `url` | string | 长期托管网址，内容随当前快照更新 |
+| `lastChecked` | string，可省略 | 最近一次检查完成的 UTC 时间，使用 RFC 3339 |
+| `observed` | string，可省略 | 最近一次检查解析出的 `/ipfs/<CID>[/子目录]`。解析失败时省略。 |
+| `lastError` | string，可省略 | 最近一次检查失败的技术信息，可用于排查 |
+| `current` | 对象，可省略 | 正在提供的已核验快照。首个快照完成前省略。 |
+| `snapshots` | 对象数组 | 所有已核验快照，按首次收录顺序排列，首次核验前为 `[]` |
+
+快照对象含 `id`、`cid`、`path`、`verifiedAt` 和 `url`，类型均为字符串。`cid` 是 IPFS 根 CID，`path` 还可能包含子目录。`verifiedAt` 是该快照首次通过核验的 UTC 时间，使用 RFC 3339。`id` 由服务端生成，打开指定版本时直接使用返回的快照 `url`。
+
+### 同步状态
+
+| `status` | 含义 | Kinpage 可显示 |
+| --- | --- | --- |
+| `pending` | 尚无首轮检查结果 | 等待同步 |
+| `syncing` | 正在排队或检查 | 正在同步 |
+| `ready` | 最近一次检查成功，已有快照 | 托管可访问 |
+| `degraded` | 最近一次检查失败，保留了已核验的快照 | 旧版可访问，更新待处理 |
+| `error` | 最近一次检查失败，还没有可供访问的快照 | 同步失败，可重试 |
+
+是否显示可打开的托管链接，以响应中是否有 `current` 为准。`syncing` 和 `degraded` 也可能带有可用的 `current`。确认**本次发布**已固定时，将 `current.path` 与本次发布的目标路径比较。`observed` 可用来显示服务已经看到的待核验目标。
+
+### 公共网关设置
+
+```http
+PUT /api/v1/sites/puremix/settings HTTP/1.1
+Host: pin.ethna.me
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"gatewayEnabled":true}
+```
+
+使用 `false` 关闭。相同请求可以重试。服务已接入公共网关，且站点来源是可用的单级 `.eth` 名称时，返回的站点对象会包含 `gateway`。例如 `{"url":"https://puremix.ethna.me/","enabled":true}`。同一个 ENS 名称可以在一个托管站点启用。
+
+`enabled` 表示设置已保存。原地址在 ENS 的内容记录与已核验版本的来源一致时由 Kinpin 提供快照，响应头 `X-Kinpin-Snapshot` 包含快照 ID。开关关闭、尚无匹配的已核验版本或服务暂时不可达时，公共网关继续按当前 ENS 记录解析。托管网址和快照网址可以独立使用。
+
+### 客户令牌
+
+管理员调用 `PUT /api/v1/sites/{slug}/access`，请求为 `{"token":"kp_<base64url>"}`。使用 32 个密码学随机字节，以无填充的 base64url 编码并加前缀 `kp_`。每个站点有一个客户令牌，可以用相同请求重试。更换令牌后旧令牌失效，传 `{"token":""}` 撤销。Kinpin 只保存令牌的 SHA-256 摘要。
+
+可以在 PowerShell 中按下列方式为已登记的站点生成并设置令牌。将 `$siteToken` 安全交给客户。
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+$siteToken = 'kp_' + [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+$accessUri = 'https://pin.ethna.me/api/v1/sites/puremix/access'
+Invoke-RestMethod -Method Put -Uri $accessUri -Headers @{ Authorization = "Bearer $adminToken" } `
+    -ContentType 'application/json' -Body (@{ token = $siteToken } | ConvertTo-Json -Compress)
+```
+
+### HTTP 错误
+
+| 状态码 | 场景 | 客户端处理 |
+| --- | --- | --- |
+| `400` | 登记 JSON 或字段校验失败 | 检查 `slug`、`source` 和请求体 |
+| `401` | 令牌缺失或无效 | 核对 API 地址和令牌 |
+| `403` | 客户令牌请求管理员操作 | 使用管理员令牌登记站点或发放令牌 |
+| `404` | 站点未登记或当前令牌无权访问 | 确认 `slug` 和令牌权限 |
+| `409` | 站点标识、公共网关设置或客户令牌冲突 | 查看响应中的冲突信息 |
+| `500` | 服务端无法保存登记 | 在部署端检查状态文件和日志，之后可重试相同请求 |
+
+这些接口错误返回 JSON，例如 `{"error":"site not found"}`。客户端可按状态码决定处理方式，`error` 和 `lastError` 用于展示排查信息。托管网址在首个已核验快照出现前返回 `503`，并带有 `Retry-After: 30`。
+
+## Kinpage 接入顺序
+
+1. **配置服务。** 保存 API 地址、站点 `slug` 和令牌。用 `GET /healthz` 检查连通性，用带令牌的管理请求验证权限。
+2. **接入已登记站点。** 使用客户令牌时，由服务管理员登记站点。自托管时，客户端可以使用管理员令牌自动登记。Windows 端的 `Library.PublishSiteContext` 在发布并保存本地记录后已有 `publisher.Result.IPNS` 和 `publisher.Result.CID`。用 `Result.IPNS` 作 `source`，需要配合公共网关时登记 `puremix.eth` 这样的 ENS 名称。后续发布沿用同一个登记。
+3. **每次发布后检查托管。** 本地 IPNS 发布成功后，可在后台调用 `POST /api/v1/sites/{slug}/sync` 加速更新。用 `GET /api/v1/sites/{slug}` 获取进度。将首次登记和手动同步的网络错误显示在托管状态中，本地 IPNS 发布结果单独保留。
+4. **确认本次版本。** 对 Kinpage 直接发布的根目录，预期路径是 `/ipfs/<Result.CID>`。比较时可用 CID 库把两边转成同一种 CID 表示，源指向子目录时也要比较路径。请让发布端保持在线，直到返回的 `current.path` 与本次目标一致。如果这轮检查失败，用户仍可打开已有快照并稍后重试。
+5. **展示网址。** 分享长期入口用 `url`。分享当前这一版用 `current.url`，分享历史记录用 `snapshots[].url`。直接使用服务端返回的完整网址。
+
+部署和本地请求示例见 [项目 README](README.md)。接口以 [HTTP 实现](http.go) 和 [同步状态实现](tracker.go) 为准。
