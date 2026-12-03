@@ -339,7 +339,7 @@ function showPage(focus = false, initialToken = '') {
     bindComments(card, site);
     sites.append(card);
   } else if (signedIn && destination === 'overview') {
-    renderOverview(siteEntries);
+    renderOverview(siteEntries, { flashCopied });
   } else if (signedIn && destination === 'directory') {
     renderDirectory(siteEntries);
   } else if (signedIn && destination === 'comments') {

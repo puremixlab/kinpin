@@ -196,34 +196,173 @@
       <section id="workspace" aria-label="站点管理" hidden>
         <p class="message workspace-message" id="workspace-message" role="status"></p>
         <section id="overview-panel" aria-label="概览" hidden>
-          <section class="overview-summary" aria-labelledby="metrics-title">
-            <h2 id="metrics-title">站点统计</h2>
-            <dl class="metrics">
-              <div><dt>已登记站点</dt><dd id="site-count">0</dd></div>
-              <div><dt>可访问站点</dt><dd id="verified-count">0</dd></div>
-              <div><dt>已核验快照</dt><dd id="snapshot-count">0</dd></div>
-            </dl>
-          </section>
-          <section class="card overview-alerts" id="overview-alerts" aria-labelledby="overview-alerts-title" hidden>
-            <div class="list-heading"><h2 id="overview-alerts-title">待处理或同步中站点</h2><a href="/console/sites" data-console-link>查看全部</a></div>
-            <ul class="overview-alert-list" id="overview-alert-list"></ul>
-          </section>
-          <div class="overview-grid">
-            <section class="card activity-panel" aria-labelledby="recent-title">
-              <div class="list-heading"><h2 id="recent-title">最近核验</h2><a href="/console/sites" data-console-link>管理站点</a></div>
-              <p class="hint snapshot-empty" id="recent-empty">站点通过首次核验后，这里会显示最近的快照。</p>
-              <table class="resource-table activity-table" id="recent-table" hidden>
-                <thead><tr><th scope="col">站点</th><th scope="col">内容版本</th><th scope="col">核验时间</th></tr></thead>
-                <tbody id="recent-snapshots"></tbody>
-              </table>
+          <div class="overview-bento-top" aria-labelledby="metrics-title">
+            <article class="card overview-hero-card" aria-labelledby="metrics-title">
+              <div class="hero-card-head">
+                <div>
+                  <p class="hero-kicker" id="metrics-title">站点健康度</p>
+                  <p class="hero-sub">ENS / IPNS 发布核验与可访问状态</p>
+                </div>
+                <span class="hero-status-pill" id="overview-health-badge" data-tone="neutral">暂未登记</span>
+              </div>
+              <div class="hero-metric-row">
+                <strong class="hero-pct" id="overview-health-pct">0%</strong>
+                <span class="hero-ratio"><span id="verified-count">0</span> / <span id="site-count">0</span> 站可访问</span>
+              </div>
+              <div class="capsule-meter">
+                <div class="capsule-track" id="overview-capsule-track" role="img" aria-label="站点可访问比例胶囊图">
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                  <span class="capsule-slot" data-filled="false"></span>
+                </div>
+                <div class="capsule-meta">
+                  <span id="overview-capsule-caption">0% · 点亮 0 / 9 格</span>
+                  <span id="overview-source-mix">ENS 0 · IPNS 0</span>
+                </div>
+              </div>
+              <div class="hero-filter-bar" id="overview-status-pills" role="group" aria-label="按托管状态联动筛选">
+                <button type="button" class="filter-pill" data-status-filter="all" aria-pressed="true">全部 <span data-filter-count>0</span></button>
+                <button type="button" class="filter-pill" data-status-filter="ready" aria-pressed="false">已核验 <span data-filter-count>0</span></button>
+                <button type="button" class="filter-pill" data-status-filter="syncing" aria-pressed="false">检查中 <span data-filter-count>0</span></button>
+                <button type="button" class="filter-pill" data-status-filter="attention" aria-pressed="false">需关注 <span data-filter-count>0</span></button>
+              </div>
+            </article>
+
+            <section class="card overview-kpi-card" aria-labelledby="kpi-snapshots-title">
+              <div class="kpi-top-row">
+                <span class="kpi-icon-chip" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+                </span>
+                <span class="kpi-delta-pill" id="overview-snapshot-delta" data-tone="neutral">近 7 日 0 次</span>
+              </div>
+              <p class="kpi-label" id="kpi-snapshots-title">已核验快照</p>
+              <div class="kpi-number-row">
+                <strong class="kpi-number" id="snapshot-count">0</strong>
+                <span class="kpi-unit" id="overview-snapshot-meta">0 个站点</span>
+              </div>
+              <div class="cadence-box">
+                <div class="cadence-head">
+                  <span>近 7 日核验分布</span>
+                  <output id="overview-cadence-readout">暂无核验记录</output>
+                </div>
+                <svg class="cadence-svg" id="overview-cadence-svg" viewBox="0 0 238 82" role="img" aria-label="近 7 日核验快照数量分布图"></svg>
+              </div>
             </section>
+
+            <section class="card overview-kpi-card overview-ops-stack" aria-label="网关与评论状态">
+              <div class="ops-block">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-chip" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 0 18 13.5 13.5 0 0 1 0-18Z"/></svg>
+                  </span>
+                  <a class="kpi-link" href="/console/sites" data-console-link>配置网关 →</a>
+                </div>
+                <p class="kpi-label">ENS 公共网关</p>
+                <div class="kpi-number-row">
+                  <strong class="kpi-number kpi-number-sm"><span id="overview-gateway-count">0</span><small> / <span id="overview-ens-count">0</span></small></strong>
+                  <span class="kpi-unit" id="overview-gateway-meta">单级 ENS 可开启</span>
+                </div>
+                <svg class="ops-bar-svg" id="overview-gateway-bar" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="ops-bar-track" x="0" y="1" width="200" height="8" rx="4"/>
+                  <rect class="ops-bar-fill" id="overview-gateway-fill" x="0" y="1" width="0" height="8" rx="4"/>
+                </svg>
+              </div>
+
+              <div class="ops-block ops-block-divider">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-chip" id="overview-comments-icon" data-tone="neutral" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/></svg>
+                  </span>
+                  <span class="kpi-delta-pill" id="overview-comments-badge" data-tone="neutral">队列清空</span>
+                </div>
+                <p class="kpi-label">待审核评论</p>
+                <div class="kpi-number-row">
+                  <strong class="kpi-number kpi-number-sm" id="overview-comments-pending">0</strong>
+                  <span class="kpi-unit" id="overview-comments-sites">0 站已开启评论</span>
+                  <a class="kpi-link kpi-link-end" href="/console/comments" data-console-link>去审核 →</a>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="overview-bento-mid">
+            <section class="card overview-health-panel" id="overview-health-panel" aria-labelledby="overview-health-title">
+              <div class="list-heading">
+                <div class="heading-with-meta">
+                  <h2 id="overview-health-title">站点状态矩阵</h2>
+                  <span class="filter-state-chip" id="overview-health-filter-label">显示全部</span>
+                </div>
+                <div class="heading-actions">
+                  <button type="button" class="secondary compact" id="overview-filter-reset" hidden>清除筛选</button>
+                  <a href="/console/sites" data-console-link>管理全部 →</a>
+                </div>
+              </div>
+              <p class="hint overview-health-hint">点击「聚焦」可在下方流水仅查看该站点的历史核验版本。</p>
+              <ul class="overview-health-list" id="overview-health-list"></ul>
+              <div class="overview-empty" id="overview-health-empty" hidden>
+                <p id="overview-health-empty-text">当前筛选条件下暂无站点。</p>
+                <div class="overview-empty-actions">
+                  <button type="button" class="secondary compact" id="overview-health-empty-reset" hidden>查看全部站点</button>
+                  <a class="button compact" href="/activate" data-console-link id="overview-health-empty-cta">登记发布来源</a>
+                </div>
+              </div>
+            </section>
+
             <aside class="card quick-actions" aria-labelledby="quick-actions-title">
-              <h2 id="quick-actions-title">快捷操作</h2>
-              <a href="/activate" data-console-link>登记发布来源<small>已发布的 ENS 或 IPNS 站点</small></a>
-              <a href="/console/comments" data-console-link>评论管理<small>集中审核站点留言与开关设置</small></a>
-              <a href="/console/access" data-console-link><span>账号设置</span><small>登录方式和站点关联</small></a>
+              <h2 id="quick-actions-title">快捷工作流</h2>
+              <a class="quick-action-item" href="/activate" data-console-link>
+                <span class="qa-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                </span>
+                <span class="qa-copy"><strong>登记发布来源</strong><small>绑定已发布的 ENS 或 IPNS 站点</small></span>
+                <span class="qa-arrow" aria-hidden="true">→</span>
+              </a>
+              <a class="quick-action-item" href="/console/sites" data-console-link>
+                <span class="qa-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
+                </span>
+                <span class="qa-copy"><strong>管理全部站点</strong><small>筛选状态、配置公共网关与令牌</small></span>
+                <span class="qa-arrow" aria-hidden="true">→</span>
+              </a>
+              <a class="quick-action-item" href="/console/comments" data-console-link>
+                <span class="qa-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/></svg>
+                </span>
+                <span class="qa-copy"><strong>评论审核队列</strong><small>集中审核站点留言并获取嵌入脚本</small></span>
+                <span class="qa-badge" id="overview-action-comments" hidden>0</span>
+                <span class="qa-arrow" aria-hidden="true">→</span>
+              </a>
+              <a class="quick-action-item" href="/console/access" data-console-link>
+                <span class="qa-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <span class="qa-copy"><strong>账号与登录方式</strong><small>管理绑定钱包地址与社交账号</small></span>
+                <span class="qa-arrow" aria-hidden="true">→</span>
+              </a>
             </aside>
           </div>
+
+          <section class="card activity-panel" aria-labelledby="recent-title">
+            <div class="list-heading">
+              <div class="heading-with-meta">
+                <h2 id="recent-title">最近核验流水</h2>
+                <span class="filter-state-chip" id="overview-recent-filter">全部站点</span>
+                <button type="button" class="link-button compact-inline" id="overview-recent-clear" hidden>× 查看全部</button>
+              </div>
+              <a href="/console/sites" data-console-link>站点详情 →</a>
+            </div>
+            <p class="hint snapshot-empty" id="recent-empty">站点通过首次核验后，这里会显示最近的快照。</p>
+            <table class="resource-table activity-table" id="recent-table" hidden>
+              <thead><tr><th scope="col">站点</th><th scope="col">版本状态</th><th scope="col">内容版本 (CID)</th><th scope="col" class="num-col">核验时间</th></tr></thead>
+              <tbody id="recent-snapshots"></tbody>
+            </table>
+          </section>
         </section>
 
         <section class="card directory-panel" id="directory-panel" aria-label="站点列表" hidden>
@@ -470,7 +609,7 @@
                   <div class="brand-preview-bar">
                     <span class="brand-preview-logo" id="brand-preview-mark">
                       <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
-                        <rect id="brand-preview-swatch" x="0" y="0" width="28" height="28" rx="7" fill="#1d4ed8" />
+                        <rect id="brand-preview-swatch" x="0" y="0" width="28" height="28" rx="7" fill="#0f766e" />
                         <rect x="7" y="9" width="9" height="3" rx="1.5" fill="#ffffff" opacity=".82" />
                         <rect x="7" y="15" width="14" height="3" rx="1.5" fill="#ffffff" />
                       </svg>

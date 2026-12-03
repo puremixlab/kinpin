@@ -103,7 +103,7 @@ export function setupBrandEditor({ api, message, onSave }) {
     const validHex = /^#[0-9a-f]{6}$/i.test(trimmedColor) ? trimmedColor.toUpperCase() : '';
 
     if (previewName) previewName.textContent = trimmedName;
-    if (previewSwatch) previewSwatch.setAttribute('fill', validHex || '#1d4ed8');
+    if (previewSwatch) previewSwatch.setAttribute('fill', validHex || '#0f766e');
     if (previewHex) previewHex.textContent = validHex || '默认配色';
     if (previewAssets) {
       const parts = [];

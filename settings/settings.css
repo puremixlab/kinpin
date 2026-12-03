@@ -306,22 +306,22 @@ button[data-copied="true"] {
   color: #10b981;
 }
 
-/* Swiss Cold White Light Theme (Default) */
+/* Swiss Cool Mist-Slate Light Theme (Default) */
 :root[data-theme="light"] {
   color-scheme: light;
-  --page: #f7f8fa;
-  --surface: #fcfcfd;
+  --page: #eef2f3;
+  --surface: #f9fafb;
   --surface-elevated: #ffffff;
-  --ink: #101114;
-  --muted: #52555d;
-  --line: rgba(16, 17, 20, 0.11);
-  --line-strong: rgba(16, 17, 20, 0.22);
-  --brand: var(--brand-fill, #101114);
-  --brand-hover: var(--brand-fill-hover, #272930);
-  --accent: var(--brand-link, #1d4ed8);
-  --accent-hover: var(--brand-link-hover, #1e40af);
-  --accent-wash: color-mix(in srgb, var(--accent) 9%, transparent);
-  --soft: #eeeff2;
+  --ink: #11181c;
+  --muted: #4b5c63;
+  --line: rgba(17, 24, 28, 0.09);
+  --line-strong: rgba(17, 24, 28, 0.19);
+  --brand: var(--brand-fill, #11181c);
+  --brand-hover: var(--brand-fill-hover, #253037);
+  --accent: var(--brand-link, #0f766e);
+  --accent-hover: var(--brand-link-hover, #115e59);
+  --accent-wash: color-mix(in srgb, var(--accent) 10%, transparent);
+  --soft: #e6ebed;
   --radius: .65rem;
 }
 
