@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -65,6 +66,14 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	for slug, expected := range legacy {
+		if expected.Wallet != "" {
+			expected.AccountIDs = append(expected.AccountIDs, store.accountID(loginIdentity{walletProvider, expected.Wallet}))
+		}
+		for provider, subject := range expected.SocialAccounts {
+			expected.AccountIDs = append(expected.AccountIDs, store.accountID(loginIdentity{provider, subject}))
+		}
+		slices.Sort(expected.AccountIDs)
+		expected.Wallet, expected.SocialAccounts = "", nil
 		if got, ok := store.get(slug); !ok || !reflect.DeepEqual(got, expected) {
 			t.Fatalf("imported site %q differs from legacy data: %+v", slug, got)
 		}
@@ -101,11 +110,15 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 		t.Fatal("site added after the import is missing")
 	}
 	old := legacy["admin"]
-	if entry, created, err := reopened.add(old.Slug, old.Source); err != nil || created || !reflect.DeepEqual(entry, old) {
+	oldRecord, ok := reopened.get(old.Slug)
+	if !ok {
+		t.Fatal("the existing system slug was lost")
+	}
+	if entry, created, err := reopened.add(old.Slug, old.Source); err != nil || created || !reflect.DeepEqual(entry, oldRecord) {
 		t.Fatalf("administrator replay for an existing system slug failed: created=%v, err=%v", created, err)
 	}
 	if entry, created, err := reopened.redeem(old.Slug, old.Source, siteAccess{wallet: old.Wallet},
-		old.ActivationID, storedSiteToken{hash: old.TokenHash}); err != nil || created || !reflect.DeepEqual(entry, old) {
+		old.ActivationID, storedSiteToken{hash: old.TokenHash}); err != nil || created || !reflect.DeepEqual(entry, oldRecord) {
 		t.Fatalf("activation replay for an existing system slug failed: created=%v, err=%v", created, err)
 	}
 
@@ -114,6 +127,8 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 		t.Fatal(err)
 	}
 	exported, err := readLegacySites(exportFile)
+	got.AccountIDs = nil
+	got.Wallet, got.SocialAccounts = legacy["example"].Wallet, legacy["example"].SocialAccounts
 	if err != nil || len(exported) != 3 || !reflect.DeepEqual(exported["example"], got) {
 		t.Fatalf("rollback JSON does not contain current SQLite data: %+v, %v", exported, err)
 	}
@@ -143,6 +158,75 @@ func TestSiteDatabaseRetriesAfterInvalidLegacyInput(t *testing.T) {
 	defer store.Close()
 	if _, ok := store.get("recovered"); !ok {
 		t.Fatal("corrected legacy input was not imported")
+	}
+}
+
+func TestVersionOneMigrationKeepsLegacySiteAccessSeparate(t *testing.T) {
+	dir := t.TempDir()
+	legacyFile := filepath.Join(dir, "sites.json")
+	dbFile := filepath.Join(dir, "sites.sqlite")
+	const wallet = "0x0000000000000000000000000000000000004321"
+	legacy := map[string]site{
+		"shared":      {Slug: "shared", Source: "shared.eth", Wallet: wallet, SocialAccounts: map[string]string{"github": "legacy-github", "google": "legacy-google"}},
+		"wallet-only": {Slug: "wallet-only", Source: "wallet.eth", Wallet: wallet},
+	}
+	data, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyFile, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSiteDB(dbFile, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := importLegacySiteDB(tx, legacyFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("PRAGMA user_version = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyFile, []byte("invalid after initial import"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := openStore(dbFile, legacyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	walletID := store.accountID(loginIdentity{walletProvider, wallet})
+	githubID := store.accountID(loginIdentity{"github", "legacy-github"})
+	googleID := store.accountID(loginIdentity{"google", "legacy-google"})
+	if walletID == "" || githubID == "" || googleID == "" || walletID == githubID || githubID == googleID || walletID == googleID {
+		t.Fatal("separate legacy identities were lost or merged")
+	}
+	shared, _ := store.get("shared")
+	private, _ := store.get("wallet-only")
+	if len(shared.AccountIDs) != 3 || !slices.Contains(shared.AccountIDs, walletID) ||
+		!slices.Contains(shared.AccountIDs, githubID) || !slices.Contains(shared.AccountIDs, googleID) ||
+		!slices.Equal(private.AccountIDs, []string{walletID}) {
+		t.Fatal("account migration changed the scope of legacy sign-in methods")
+	}
+	output := filepath.Join(dir, "rollback.json")
+	if err := exportSites(dbFile, output); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := readLegacySites(output)
+	if err != nil || !reflect.DeepEqual(exported, legacy) {
+		t.Fatalf("legacy export did not preserve site grants: %v", err)
 	}
 }
 

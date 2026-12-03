@@ -37,8 +37,14 @@ func TestPublicLandingAndWorkbenchRoutes(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/activate", "/admin", "/console", "/console/sites", "/console/comments", "/console/access", "/settings"} {
-		if res := get(path, nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `src="/settings.js"`) {
+		res := get(path, nil)
+		body := res.Body.String()
+		if res.Code != http.StatusOK || !strings.Contains(body, `src="/settings.js"`) {
 			t.Errorf("%s should open the workbench shell, got %d", path, res.Code)
+		}
+		if !strings.Contains(body, `id="login-panel" aria-labelledby="login-title" hidden`) ||
+			!strings.Contains(body, `id="session-loading"`) {
+			t.Errorf("%s should keep the login form hidden while the browser checks the session", path)
 		}
 	}
 

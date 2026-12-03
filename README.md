@@ -69,15 +69,15 @@ KINPIN_BRAND_ICON_FILE=/brand/favicon.png
 
 ### 网页开通
 
-1. 管理员用管理员令牌进入「超级管理员」，点击「生成开通码」。一个码可以开通一个站点，签发后 7 天内有效。管理员也可通过「登记站点」直接登记，随后按需关联站点钱包。
+1. 管理员在「超级管理员」点击「生成开通码」。一个码可以开通一个站点，签发后 7 天内有效。管理员也可通过「登记站点」直接登记，再用该站点的令牌将站点授权给对应账号。
 2. 客户从开通页用钱包签名或已启用的社交账号登录，填入开通码、站点标识及已发布的 ENS 或 IPNS 名称。登记后复制站点令牌供发布客户端使用。[Kinpin 开通页](https://pin.ethna.me/activate)
 3. 以后用登记时的账号登录，即可查看和管理站点。符合条件的单级 `.eth` 来源可以按需启用公共网关。原生 IPNS 来源可以使用 Kinpin 的托管和快照网址。
 
 在站点详情点击「查看令牌」，即可查看并复制当前站点令牌。管理员和已关联的账号可以查看。旧版令牌在发布客户端下一次用原令牌请求 Kinpin 时自动加密保存。
 
-已有站点可以用当前令牌进入设置，在站点卡片点「关联钱包」并签名。钱包登录使用 [Sign-In with Ethereum](https://eips.ethereum.org/EIPS/eip-4361) 格式的链下签名。当前支持普通 Ethereum 钱包账户。
+钱包、GitHub 和 Google 可以在「账号设置」关联为同一 Kinpin 账号的登录方式。关联时须签名或完成平台授权。两种身份已各自拥有 Kinpin 账号时，确认合并后即可用任一种登录方式访问两个账号原有的站点。钱包登录使用链下签名，当前支持普通 Ethereum 钱包账户。[Sign-In with Ethereum](https://eips.ethereum.org/EIPS/eip-4361)
 
-已有站点也可以关联社交账号。用 Google 或 GitHub 登录后，在工作台「访问与开通」输入对应的站点令牌。站点最多可关联一个 Google 账号和一个 GitHub 账号。用站点令牌、关联钱包或管理员令牌进入站点设置，可以解除社交账号关联。
+用钱包或社交账号登录后，在「账号设置」输入站点令牌，可以将已有站点授权给当前账号。解除某种登录方式后，原账号仍可用其余方式管理原有站点。
 
 在「站点设置」可以更改显示名称和 ENS/IPNS 发布来源。更改来源会重新核验，历史快照保留。站点标识填错时，管理员或关联账号可删除登记，再用正确的标识重新登记。删除会清除该站点的快照记录、评论和绑定，Kubo 中的固定内容继续保留。客户重新登记时使用新的开通码。
 
@@ -169,13 +169,15 @@ docker compose logs --tail 50 hosting
 
 ### SQLite 站点状态
 
-站点、授权、快照、评论和 Telegram 投递任务存入 SQLite，每个站点使用一行，评论与投递任务在同一次写入中保存。默认数据库为 `data/sites.sqlite`，Compose 内为 `/state/sites.sqlite`。
+账号、站点授权、快照、评论和 Telegram 投递任务存入 SQLite。每个站点使用一行，评论与投递任务在同一次写入中保存。默认数据库为 `data/sites.sqlite`，Compose 内为 `/state/sites.sqlite`。
 
 令牌的查看副本以密文保存在站点数据库中。迁移或还原数据库时一并保留同目录下的 `<数据库文件名>.site-token.key`，例如 `sites.sqlite.site-token.key`。
 
 首次打开新数据库时，Kinpin 在一个事务中导入 `KINPAGE_HOSTING_STATE_FILE` 指向的旧 JSON，默认是 `data/sites.json`。导入后保留原文件，后续启动读取 SQLite。导入失败会在开始提供服务前报错，修复源文件后可以重启重试。直接运行程序时，可以用 `KINPIN_SQLITE_FILE` 指定数据库位置。品牌和社交登录配置保存在旧 JSON 所在目录的 `branding.json` 和 `social.json`。
 
-从旧版升级时，先停止旧 Kinpin 实例并备份 `hosting-state`，新版使用同一个数据卷。需要回退到旧版时，先停止 SQLite 版实例，将当前站点数据导出到同一目录下的新文件，然后将旧版的 `KINPAGE_HOSTING_STATE_FILE` 指向该文件。导出命令会保护已有文件。
+从旧版升级时，先停止旧 Kinpin 实例并备份 `hosting-state`。新版使用同一个数据卷，在事务中迁移旧的逐站授权。每种旧登录身份保留原有的站点权限，身份绑定由用户在「账号设置」验证后完成。
+
+旧版 Kinpin 使用升级前的 SQLite 备份启动。需要导出为旧 JSON 时，先停止实例，并将 `KINPAGE_HOSTING_STATE_FILE` 指向下方命令生成的新文件。旧 JSON 支持每站每个平台一个身份。若站点授权包含同平台的多个身份，导出会报错。SQLite 备份保留完整的账号关系。
 
 ```powershell
 go run . export-sites ./data/sites.sqlite ./data/sites.rollback.json

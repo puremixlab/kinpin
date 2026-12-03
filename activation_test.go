@@ -86,9 +86,14 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	checkReserved(walletAuth, strings.Replace(registration, `"customer"`, `"comments"`, 1))
 	created := do(http.MethodPost, api, walletAuth, registration, http.StatusCreated)
 	var view siteView
-	if err := json.Unmarshal(created.Body.Bytes(), &view); err != nil || view.Current != nil || view.Wallet != address ||
+	if err := json.Unmarshal(created.Body.Bytes(), &view); err != nil || view.Current != nil ||
 		view.Gateway == nil || view.Gateway.Enabled || view.Gateway.URL != "https://customer.ethna.me/" {
 		t.Fatalf("unexpected initial site response: %s", created.Body)
+	}
+	account := do(http.MethodGet, origin+"/api/v1/account", walletAuth, "", http.StatusOK)
+	var methods accountView
+	if err := json.Unmarshal(account.Body.Bytes(), &methods); err != nil || methods.Wallet != address {
+		t.Fatalf("unexpected account sign-in methods: %s", account.Body)
 	}
 
 	reopened := openTestSiteStore(t, statePath)

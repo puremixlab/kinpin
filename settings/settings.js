@@ -1,8 +1,9 @@
-import { renderSite, siteDisplayName, socialNames } from './site.js';
+import { renderSite, siteDisplayName } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 import { applyBrand, setupBrandEditor } from './brand.js';
 import { setupSocialEditor } from './social-admin.js';
 import { setupCommentsPage } from './comments-page.js';
+import { accountResult, setupAccountMethods, socialNames } from './account.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -49,7 +50,6 @@ const revealAdminPassword = byId('reveal-admin-password');
 const adminSignInButton = byId('admin-sign-in');
 const adminLoginMessage = byId('admin-login-message');
 const socialButtons = [...document.querySelectorAll('[data-social-provider]')];
-const socialHelp = byId('social-login-help');
 const socialMessage = byId('social-login-message');
 const sessionMessage = byId('session-message');
 const claimSite = byId('claim-site');
@@ -81,6 +81,7 @@ let activationAttempt;
 let walletAddress = '';
 let siteEntries = [];
 let sessionIsAdmin = false;
+let restoringSession = true;
 
 const serviceName = () => document.body.dataset.serviceName || 'Kinpin';
 const activeCookieRef = () => (consolePage() === 'admin' ? (adminRef || socialRef) : (socialRef || adminRef));
@@ -101,6 +102,19 @@ const commentsPage = setupCommentsPage({
   onSiteUpdate,
   siteHref,
 });
+const accountMethods = setupAccountMethods({
+  api,
+  message,
+  sessionIdentity: () => sessionIdentity(),
+  enabledProviders: () => enabledSocial,
+  linkWallet: feedback => getWalletSession(feedback, { link: true }),
+  async onMerged() {
+    const { payload } = await api('/api/v1/sites');
+    siteEntries = payload;
+    commentsPage.syncNavBadgeFromSites(payload);
+  },
+  signOut: signOutSession,
+});
 
 const pageCopy = {
   activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
@@ -112,7 +126,7 @@ const pageCopy = {
   overview: ['概览', ''],
   directory: ['站点', ''],
   comments: ['评论管理', '集中审核读者留言与配置评论开关。'],
-  access: ['访问与开通', ''],
+  access: ['账号设置', ''],
   admin: ['超级管理员', ''],
 };
 
@@ -125,11 +139,13 @@ async function api(path, {
   authorization = token ? `Bearer ${token}` : '',
   cookies = !authorization && Boolean(adminRef || socialProvider),
   sessionRef = cookies ? activeCookieRef() : '',
+  walletReturn = false,
 } = {}) {
   const requestSession = sessionIdentity();
   const headers = { Accept: 'application/json' };
   if (authorization) headers.Authorization = authorization;
   if (sessionRef) headers['X-Kinpin-Session'] = sessionRef;
+  if (walletReturn) headers['X-Kinpin-Wallet-Return'] = '1';
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {
@@ -216,6 +232,7 @@ function consolePage() {
 }
 
 function showPage(focus = false, initialToken = '') {
+  if (restoringSession) return;
   const destination = consolePage();
   const registration = destination === 'activate';
   const adminPage = destination === 'admin';
@@ -287,10 +304,10 @@ function showPage(focus = false, initialToken = '') {
   byId('detail-panel').hidden = !site;
   byId('comments-panel').hidden = !signedIn || destination !== 'comments';
   byId('account-panel').hidden = !signedIn || destination !== 'access';
-  byId('account-identity').textContent = signedIn ? identity : '';
-  byId('social-claim-panel').hidden = !socialProvider;
-  byId('quick-account-label').textContent = socialProvider ? '关联已有站点' : '访问与开通';
-  byId('quick-account-hint').textContent = socialProvider ? '用站点令牌关联到当前账号' : '账户与客户开通码';
+  byId('account-identity').textContent = sessionIsAdmin ? identity : '';
+  byId('account-identity').hidden = !sessionIsAdmin;
+  byId('account-methods').hidden = !signedIn || sessionIsAdmin;
+  byId('site-claim-panel').hidden = !signedIn || sessionIsAdmin;
   byId('admin-navigation').hidden = !sessionIsAdmin;
   byId('manage-activation-link').hidden = !sessionIsAdmin;
   byId('admin-panel').hidden = !manage;
@@ -306,7 +323,7 @@ function showPage(focus = false, initialToken = '') {
   sites.replaceChildren();
   if (site) {
     const card = renderSite(site, {
-      api, message, getWalletSession, copySecret, canDisconnectSocial: !socialProvider,
+      api, message, copySecret,
       canViewToken: hasAccount(), initialToken,
       onUpdate(entry) {
         onSiteUpdate(entry);
@@ -324,6 +341,8 @@ function showPage(focus = false, initialToken = '') {
   } else if (signedIn && destination === 'comments') {
     commentsPage.syncSites(siteEntries);
     commentsPage.load();
+  } else if (signedIn && destination === 'access' && !sessionIsAdmin) {
+    accountMethods.load();
   }
   message(workspaceMessage, signedIn && !site && destination === 'directory' && slug ? '当前账户无法访问这个站点。' : '');
   if (focus) activeHeading.focus();
@@ -368,28 +387,39 @@ refreshSites.addEventListener('click', async () => {
   }
 });
 
-async function getWalletSession(feedback) {
+async function getWalletSession(feedback, { link = false } = {}) {
   const provider = window.ethereum;
   if (!provider?.request) {
     throw new Error(`请在已连接钱包扩展的浏览器或 MetaMask 内置浏览器中打开 ${serviceName()}。`);
   }
+  const identity = sessionIdentity();
+  const endpoint = link ? '/api/v1/account/wallet' : '/api/v1/sites/wallet';
+  const options = link ? {} : { authorization: '', cookies: false };
   try {
     message(feedback, '请在钱包中确认连接。');
     const [address] = await provider.request({ method: 'eth_requestAccounts' });
     if (!address) throw new Error('请选择一个以太坊钱包账户。');
     const chainId = BigInt(await provider.request({ method: 'eth_chainId' })).toString();
-    const { payload: challenge } = await api('/api/v1/sites/wallet/challenge', {
-      method: 'POST', authorization: '', cookies: false, data: { address, chainId },
+    if (link && identity !== sessionIdentity()) throw new Error('登录状态已变更，请重试。');
+    const { payload: challenge } = await api(endpoint + '/challenge', {
+      ...options, method: 'POST', data: link ? { address, chainId, merge: true } : { address, chainId },
     });
     const messageHex = '0x' + Array.from(new TextEncoder().encode(challenge.message),
       byte => byte.toString(16).padStart(2, '0')).join('');
-    message(feedback, `请在钱包中确认 ${serviceName()} 登录签名。`);
+    message(feedback, link ? '请在钱包中确认关联签名。' : `请在钱包中确认 ${serviceName()} 登录签名。`);
     const signature = await provider.request({ method: 'personal_sign', params: [messageHex, address] });
-    const { payload: session } = await api('/api/v1/sites/wallet/verify', {
-      method: 'POST', authorization: '', cookies: false, data: { ticket: challenge.ticket, signature },
+    const checkWallet = async () => {
+      const [current] = await provider.request({ method: 'eth_accounts' });
+      if (current?.toLowerCase() !== address.toLowerCase()) throw new Error('钱包账户已切换，请重试。');
+    };
+    if (link) {
+      await checkWallet();
+      if (identity !== sessionIdentity()) throw new Error('登录状态已变更，请重试。');
+    }
+    const { payload: session } = await api(link ? endpoint : endpoint + '/verify', {
+      ...options, method: 'POST', data: { ticket: challenge.ticket, signature },
     });
-    const [current] = await provider.request({ method: 'eth_accounts' });
-    if (current?.toLowerCase() !== session.address) throw new Error('钱包账户已切换，请重新登录。');
+    if (!link) await checkWallet();
     return session;
   } catch (error) {
     if (error.code === 4001) throw new Error('已取消钱包连接或签名。');
@@ -779,7 +809,7 @@ activate.addEventListener('submit', async event => {
 
 claimSite.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!socialProvider) return;
+  if (!hasAccount() || sessionIsAdmin) return;
   const field = byId('claim-token');
   const siteToken = field.value.trim();
   if (!siteToken) {
@@ -798,7 +828,7 @@ claimSite.addEventListener('submit', async event => {
   } catch (error) {
     const errors = {
       invalid_site_token: '站点令牌无效，请使用登记该站点时取得的令牌。',
-      social_already_bound: '这个站点已关联同一平台的另一个账号。可用钱包或管理员账号在站点设置里解除原有的关联。',
+      social_already_bound: '这个站点已授权给另一位使用同种登录方式的账号。',
     };
     message(claimMessage, errors[error.code] ?? error.message, true);
   } finally {
@@ -840,6 +870,7 @@ function clearSession() {
   brandEditor.reset();
   socialEditor.reset();
   commentsPage.reset();
+  accountMethods.reset();
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';
@@ -851,7 +882,7 @@ function clearSession() {
   showPage();
 }
 
-signOut.addEventListener('click', async () => {
+async function signOutSession() {
   if (socialProvider || adminRef) {
     signOut.disabled = true;
     try {
@@ -865,7 +896,8 @@ signOut.addEventListener('click', async () => {
   }
   clearSession();
   (consolePage() === 'admin' ? adminUsernameInput : walletButton).focus();
-});
+}
+signOut.addEventListener('click', signOutSession);
 
 document.addEventListener('click', event => {
   const link = event.target.closest?.('a[data-console-link]');
@@ -886,37 +918,56 @@ window.ethereum?.on?.('accountsChanged', accounts => {
   }
 });
 
-async function refreshAuthOptions() {
-  const { payload: options } = await api('/api/v1/auth/session', { authorization: '', cookies: true, sessionRef: '' });
+async function refreshAuthOptions(walletReturn = false) {
+  const { payload: options } = await api('/api/v1/auth/session', { authorization: '', cookies: true, sessionRef: '', walletReturn });
   enabledSocial = new Set(options.providers);
   adminConfigured = options.adminConfigured !== false;
-  socialHelp.textContent = '';
-  socialHelp.hidden = true;
   updateSocialButtons();
+  accountMethods.render();
   return options;
 }
 
-async function restoreSocialSession() {
+async function restoreSession() {
   const current = new URL(location.href);
   const loginStatus = current.searchParams.get('socialLogin');
+  const walletReturn = current.pathname === '/console/access' && Boolean(loginStatus && loginStatus !== 'account_linked');
   if (loginStatus) {
-    const messages = new Map([
-      ['cancelled', '已取消社交账号授权。'],
-      ['expired', '这次登录请求已失效，请再试一次。'],
-      ['busy', '登录请求较多，请稍后重试。'],
-    ]);
-    message(socialMessage, messages.get(loginStatus) ?? '社交登录未完成，请重试。', loginStatus !== 'cancelled');
+    if (current.pathname === '/console/access') accountMethods.showResult(loginStatus);
+    if (loginStatus !== 'account_linked') {
+      message(socialMessage, accountResult(loginStatus), loginStatus !== 'cancelled');
+    }
     current.searchParams.delete('socialLogin');
     history.replaceState(history.state, '', current.pathname + current.search + current.hash);
   }
   let options;
   try {
-    options = await refreshAuthOptions();
+    options = await refreshAuthOptions(walletReturn);
   } catch {
-    message(socialHelp, '暂时无法获取登录配置状态。', true);
+    message(sessionMessage, '暂时无法读取登录状态，请刷新重试。', true);
     return;
   }
   if (sessionIdentity()) return;
+  if (options.walletReturn?.token) {
+    try {
+      const returned = options.walletReturn;
+      const connected = window.ethereum?.request
+        ? await window.ethereum.request({ method: 'eth_accounts' }).catch(() => [])
+        : [];
+      if (connected[0] && connected[0].toLowerCase() !== returned.address) {
+        message(walletMessage, '钱包账户已切换，请重新签名。', true);
+        return;
+      }
+      const { payload: entries } = await api('/api/v1/sites', { authorization: 'Bearer ' + returned.token });
+      if (sessionIdentity()) return;
+      token = returned.token;
+      walletAddress = returned.address;
+      enterSettings(entries, false);
+      return;
+    } catch (error) {
+      if (!sessionIdentity()) message(walletMessage, error.message, true);
+      return;
+    }
+  }
   const adminSess = options.adminSession;
   const socialSess = options.session;
   const onAdmin = consolePage() === 'admin';
@@ -959,5 +1010,8 @@ async function restoreSocialSession() {
   }
 }
 
-showPage();
-restoreSocialSession();
+restoreSession().finally(() => {
+  restoringSession = false;
+  byId('session-loading').hidden = true;
+  showPage(Boolean(sessionIdentity()));
+});

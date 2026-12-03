@@ -225,9 +225,16 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := socialRequest(t, h, socialTestRequest{path: "/api/v1/sites/previous", cookie: cookie, ref: ref, status: http.StatusOK})
-	if !strings.Contains(view.Body.String(), `"socialProviders":["github"]`) || strings.Contains(view.Body.String(), existingToken) ||
+	if !strings.Contains(view.Body.String(), `"slug":"previous"`) || strings.Contains(view.Body.String(), existingToken) ||
+		strings.Contains(view.Body.String(), "socialProviders") ||
 		strings.Contains(view.Body.String(), "ignored@example.test") {
 		t.Fatal("linked site is inaccessible or discloses private auth material")
+	}
+	account := socialRequest(t, h, socialTestRequest{
+		path: "/api/v1/account", cookie: cookie, ref: ref, status: http.StatusOK,
+	})
+	if !strings.Contains(account.Body.String(), `"socialProviders":["github"]`) {
+		t.Fatalf("missing account sign-in method: %s", account.Body)
 	}
 
 	activation, err := h.cfg.issueActivation(time.Now())
@@ -265,7 +272,9 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 	socialRequest(t, h, socialTestRequest{path: "/api/v1/sites/new-site", cookie: cookie, status: http.StatusUnauthorized})
 	reopened := openTestSiteStore(t, h.cfg.sqliteFile)
 	site, ok := reopened.get("new-site")
-	if !ok || site.SocialAccounts["github"] == "" {
+	digest := sha256.Sum256([]byte("github\x0071"))
+	accountID := reopened.accountID(loginIdentity{"github", fmt.Sprintf("%x", digest)})
+	if !ok || accountID == "" || len(site.AccountIDs) != 1 || site.AccountIDs[0] != accountID {
 		t.Fatal("social ownership did not survive reopening the store")
 	}
 }

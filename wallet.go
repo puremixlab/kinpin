@@ -28,15 +28,22 @@ const (
 )
 
 type walletChallenge struct {
-	Address  string `json:"address"`
-	ChainID  uint64 `json:"chainId"`
-	Nonce    string `json:"nonce"`
-	IssuedAt int64  `json:"issuedAt"`
+	Address       string `json:"address"`
+	ChainID       uint64 `json:"chainId"`
+	Nonce         string `json:"nonce"`
+	IssuedAt      int64  `json:"issuedAt"`
+	LinkAccountID string `json:"linkAccountId,omitempty"`
+	MergeAccounts bool   `json:"mergeAccounts,omitempty"`
 }
 
 type walletSession struct {
 	Address   string `json:"address"`
 	ExpiresAt int64  `json:"expiresAt"`
+}
+
+type walletSessionView struct {
+	Token   string `json:"token"`
+	Address string `json:"address"`
 }
 
 type walletProofs struct {
@@ -70,8 +77,15 @@ func (c walletChallenge) expiresAt() time.Time {
 }
 
 func (c walletChallenge) message(origin *url.URL) string {
-	return fmt.Sprintf("%s://%s wants you to sign in with your Ethereum account:\n%s\n\nSign in to manage your hosted sites.\n\nURI: %s\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
-		origin.Scheme, origin.Host, checksumAddress(c.Address), origin.String(), c.ChainID, c.Nonce,
+	statement := "Sign in to manage your hosted sites."
+	if c.LinkAccountID != "" {
+		statement = "Link this wallet as a sign-in method for your Kinpin account."
+		if c.MergeAccounts {
+			statement += " If both accounts exist, merge their sign-in methods and site access."
+		}
+	}
+	return fmt.Sprintf("%s://%s wants you to sign in with your Ethereum account:\n%s\n\n%s\n\nURI: %s\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
+		origin.Scheme, origin.Host, checksumAddress(c.Address), statement, origin.String(), c.ChainID, c.Nonce,
 		time.Unix(c.IssuedAt, 0).UTC().Format(time.RFC3339), c.expiresAt().Format(time.RFC3339))
 }
 
@@ -96,12 +110,24 @@ func (cfg config) openWallet(purpose, value string, claims any) bool {
 }
 
 func (cfg config) sessionWallet(token string, now time.Time) string {
+	return cfg.readWalletSession(token, now).Address
+}
+
+func (cfg config) readWalletSession(token string, now time.Time) walletSession {
 	encoded, hasPrefix := strings.CutPrefix(token, walletSessionPrefix)
 	var claims walletSession
 	if !hasPrefix || !cfg.openWallet(walletSessionPurpose, encoded, &claims) || now.Unix() >= claims.ExpiresAt {
-		return ""
+		return walletSession{}
 	}
-	return claims.Address
+	return claims
+}
+
+func (cfg config) walletSessionView(session walletSession) (walletSessionView, error) {
+	signed, err := cfg.sealWallet(walletSessionPurpose, session)
+	if err != nil {
+		return walletSessionView{}, err
+	}
+	return walletSessionView{Token: walletSessionPrefix + signed, Address: session.Address}, nil
 }
 
 func normalizeWalletAddress(address string) (string, bool) {
@@ -172,14 +198,19 @@ func (s *hostingHandler) walletOriginAllowed(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *hostingHandler) issueWalletChallenge(w http.ResponseWriter, r *http.Request) {
+	s.writeWalletChallenge(w, r, "")
+}
+
+func (s *hostingHandler) writeWalletChallenge(w http.ResponseWriter, r *http.Request, linkAccountID string) {
 	if !s.walletOriginAllowed(w, r) {
 		return
 	}
 	var input struct {
 		Address string `json:"address"`
 		ChainID string `json:"chainId"`
+		Merge   bool   `json:"merge,omitempty"`
 	}
-	if !readObject(w, r, &input) {
+	if !readObject(w, r, &input) || (input.Merge && linkAccountID == "") {
 		writeError(w, http.StatusBadRequest, "expected an address and chainId")
 		return
 	}
@@ -189,7 +220,10 @@ func (s *hostingHandler) issueWalletChallenge(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "expected an Ethereum address and a positive chain ID")
 		return
 	}
-	challenge := walletChallenge{Address: address, ChainID: chainID, Nonce: rand.Text(), IssuedAt: time.Now().Unix()}
+	challenge := walletChallenge{
+		Address: address, ChainID: chainID, Nonce: rand.Text(), IssuedAt: time.Now().Unix(),
+		LinkAccountID: linkAccountID, MergeAccounts: input.Merge,
+	}
 	ticket, err := s.cfg.sealWallet(s.walletProofs.challengePurpose, challenge)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not issue wallet challenge")
@@ -199,8 +233,22 @@ func (s *hostingHandler) issueWalletChallenge(w http.ResponseWriter, r *http.Req
 }
 
 func (s *hostingHandler) verifyWalletChallenge(w http.ResponseWriter, r *http.Request) {
-	if !s.walletOriginAllowed(w, r) {
+	challenge, ok := s.verifyWalletProof(w, r, "")
+	if !ok {
 		return
+	}
+	session := walletSession{Address: challenge.Address, ExpiresAt: time.Now().Add(walletSessionLifetime).Unix()}
+	view, err := s.cfg.walletSessionView(session)
+	if err != nil || s.store.ensureAccount(loginIdentity{walletProvider, session.Address}) != nil {
+		writeError(w, http.StatusInternalServerError, "could not open wallet session")
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *hostingHandler) verifyWalletProof(w http.ResponseWriter, r *http.Request, linkAccountID string) (walletChallenge, bool) {
+	if !s.walletOriginAllowed(w, r) {
+		return walletChallenge{}, false
 	}
 	var input struct {
 		Ticket    string `json:"ticket"`
@@ -208,26 +256,21 @@ func (s *hostingHandler) verifyWalletChallenge(w http.ResponseWriter, r *http.Re
 	}
 	if !readObject(w, r, &input) {
 		writeError(w, http.StatusBadRequest, "expected a ticket and signature")
-		return
+		return walletChallenge{}, false
 	}
 	var challenge walletChallenge
 	if !s.cfg.openWallet(s.walletProofs.challengePurpose, input.Ticket, &challenge) || !challenge.expiresAt().After(time.Now()) ||
+		challenge.LinkAccountID != linkAccountID ||
 		!signatureMatches(challenge.Address, challenge.message(s.cfg.baseURL), input.Signature) {
 		writeError(w, http.StatusUnauthorized, "wallet signature or challenge is invalid")
-		return
+		return walletChallenge{}, false
 	}
 	now := time.Now()
 	if !s.walletProofs.consume(challenge.Nonce, challenge.expiresAt(), now) {
 		writeError(w, http.StatusUnauthorized, "wallet challenge expired or was already used")
-		return
+		return walletChallenge{}, false
 	}
-	session := walletSession{Address: challenge.Address, ExpiresAt: now.Add(walletSessionLifetime).Unix()}
-	encoded, err := s.cfg.sealWallet(walletSessionPurpose, session)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not open wallet session")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"token": walletSessionPrefix + encoded, "address": session.Address})
+	return challenge, true
 }
 
 func (s *hostingHandler) bindSiteWallet(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +293,10 @@ func (s *hostingHandler) bindSiteWallet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	entry, err := s.store.bindWallet(entry.Slug, address, access.admin)
+	if errors.Is(err, errSiteAccountLinked) {
+		writeErrorCode(w, http.StatusConflict, "account_identity_linked", err.Error())
+		return
+	}
 	if errors.Is(err, errWalletBound) {
 		writeError(w, http.StatusConflict, err.Error())
 		return

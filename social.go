@@ -46,6 +46,7 @@ type socialAccount struct {
 type socialFlow struct {
 	provider, returnTo, state, verifier, nonce string
 	expiresAt                                  time.Time
+	link                                       socialAccountLink
 }
 
 type socialSession struct {
@@ -260,7 +261,7 @@ func (s *hostingHandler) registerSocial() {
 	s.admin.HandleFunc("GET /auth/social/{provider}/callback", s.finishSocialLogin)
 	s.admin.HandleFunc("GET /api/v1/auth/session", s.socialOptions)
 	s.admin.HandleFunc("POST /api/v1/auth/logout", s.socialLogout)
-	s.admin.HandleFunc("POST /api/v1/sites/claim", s.claimSocialSite)
+	s.admin.HandleFunc("POST /api/v1/sites/claim", s.claimSite)
 	s.admin.HandleFunc("DELETE /api/v1/sites/{slug}/social/{provider}", s.disconnectSiteSocial)
 	s.admin.HandleFunc("GET /api/v1/admin/social", s.getSocialSettings)
 	s.admin.HandleFunc("PUT /api/v1/admin/social", s.updateSocialSettings)
@@ -324,14 +325,27 @@ func (s *hostingHandler) startSocialLogin(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "social sign-in is not configured for this provider")
 		return
 	}
-	now := time.Now()
 	flow := socialFlow{
-		provider: name, returnTo: safeSocialReturn(r.URL.Query().Get("next")), state: rand.Text(),
-		verifier: oauth2.GenerateVerifier(), nonce: rand.Text(), expiresAt: now.Add(socialFlowLifetime),
+		provider: name, returnTo: safeSocialReturn(r.URL.Query().Get("next")),
 	}
+	target, ok := s.prepareSocialFlow(w, r, provider, flow)
+	if !ok {
+		socialRedirect(w, r, flow.returnTo, "busy")
+		return
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (s *hostingHandler) prepareSocialFlow(w http.ResponseWriter, r *http.Request, provider oauth2.Config, flow socialFlow) (string, bool) {
+	now := time.Now()
+	flow.state = rand.Text()
+	flow.verifier = oauth2.GenerateVerifier()
+	flow.nonce = rand.Text()
+	flow.expiresAt = now.Add(socialFlowLifetime)
 	browserKey := rand.Text()
 	a := s.social
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	delete(a.flows, s.readSocialCookie(r, "oauth-flow"))
 	for key, pending := range a.flows {
 		if !pending.expiresAt.After(now) {
@@ -339,18 +353,15 @@ func (s *hostingHandler) startSocialLogin(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if len(a.flows) >= socialFlowLimit {
-		a.mu.Unlock()
-		socialRedirect(w, r, flow.returnTo, "busy")
-		return
+		return "", false
 	}
 	a.flows[browserKey] = flow
-	a.mu.Unlock()
 	s.setSocialCookie(w, "oauth-flow", browserKey, socialFlowLifetime)
 	options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(flow.verifier)}
-	if name == "google" {
+	if flow.provider == "google" {
 		options = append(options, oidc.Nonce(flow.nonce), oauth2.SetAuthURLParam("prompt", "select_account"))
 	}
-	http.Redirect(w, r, provider.AuthCodeURL(flow.state, options...), http.StatusSeeOther)
+	return provider.AuthCodeURL(flow.state, options...), true
 }
 
 func (a *socialAuth) consumeFlow(key, state, provider string, now time.Time) (socialFlow, bool) {
@@ -385,28 +396,40 @@ func (s *hostingHandler) finishSocialLogin(w http.ResponseWriter, r *http.Reques
 	}
 	s.setSocialCookie(w, "oauth-flow", "", 0)
 	if query.Get("error") == "access_denied" {
-		socialRedirect(w, r, flow.returnTo, "cancelled")
+		s.returnAfterSocialFailure(w, r, flow, "cancelled")
 		return
 	}
 	code := query.Get("code")
 	if query.Get("error") != "" || code == "" || len(code) > 4096 {
-		socialRedirect(w, r, flow.returnTo, "failed")
+		s.returnAfterSocialFailure(w, r, flow, "failed")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	account, err := s.social.exchange(ctx, flow, code)
 	if err != nil {
+		s.returnAfterSocialFailure(w, r, flow, "failed")
+		return
+	}
+	identity := loginIdentity{account.provider, account.hash}
+	var result string
+	if link := flow.link; link.accountID != "" {
+		if err := s.finishAccountSocialLink(r, link, identity); err != nil {
+			s.returnAfterSocialFailure(w, r, flow, accountErrorCode(err))
+			return
+		}
+		result = "account_linked"
+	} else if err := s.store.ensureAccount(identity); err != nil {
 		socialRedirect(w, r, flow.returnTo, "failed")
 		return
 	}
 	session := s.social.createSession(account, s.readSocialCookie(r, "social-session"), time.Now())
 	if session == "" {
-		socialRedirect(w, r, flow.returnTo, "busy")
+		s.returnAfterSocialFailure(w, r, flow, "busy")
 		return
 	}
 	s.setSocialCookie(w, "social-session", session, socialSessionLifetime)
-	socialRedirect(w, r, flow.returnTo, "")
+	socialRedirect(w, r, flow.returnTo, result)
 }
 
 func (a *socialAuth) exchange(ctx context.Context, flow socialFlow, code string) (socialAccount, error) {
@@ -515,11 +538,13 @@ func (s *hostingHandler) socialOptions(w http.ResponseWriter, r *http.Request) {
 		Session         *socialSessionView `json:"session,omitempty"`
 		AdminConfigured bool               `json:"adminConfigured"`
 		AdminSession    *adminSessionView  `json:"adminSession,omitempty"`
+		WalletReturn    *walletSessionView `json:"walletReturn,omitempty"`
 	}{
 		Providers:       providers,
 		Session:         session,
 		AdminConfigured: s.adminAuth != nil && s.adminAuth.configured,
 		AdminSession:    adminSess,
+		WalletReturn:    s.resumeWalletAfterSocialFailure(w, r),
 	})
 }
 
@@ -546,6 +571,7 @@ func (s *hostingHandler) socialLogout(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	s.setSocialCookie(w, "social-session", "", 0)
 	s.setSocialCookie(w, "oauth-flow", "", 0)
+	s.setSocialCookie(w, "wallet-return", "", 0)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -641,10 +667,10 @@ func (s *hostingHandler) updateSocialSettings(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, a.settingsViewLocked())
 }
 
-func (s *hostingHandler) claimSocialSite(w http.ResponseWriter, r *http.Request) {
-	account := accessForRequest(r).social
-	if account.provider == "" {
-		writeError(w, http.StatusForbidden, "social sign-in required")
+func (s *hostingHandler) claimSite(w http.ResponseWriter, r *http.Request) {
+	access := accessForRequest(r)
+	if access.admin || !access.hasAccount() {
+		writeError(w, http.StatusForbidden, errAccountMissing.Error())
 		return
 	}
 	var body struct{ Token string }
@@ -657,7 +683,7 @@ func (s *hostingHandler) claimSocialSite(w http.ResponseWriter, r *http.Request)
 		writeErrorCode(w, http.StatusBadRequest, "invalid_site_token", "valid site token required")
 		return
 	}
-	entry, err := s.store.bindSocial(hash, account)
+	entry, err := s.store.claimSite(hash, access.loginIdentity())
 	switch {
 	case errors.Is(err, errSiteMissing):
 		writeErrorCode(w, http.StatusBadRequest, "invalid_site_token", "valid site token required")
@@ -685,6 +711,10 @@ func (s *hostingHandler) disconnectSiteSocial(w http.ResponseWriter, r *http.Req
 		return
 	}
 	entry, err := s.store.removeSocial(entry.Slug, r.PathValue("provider"))
+	if errors.Is(err, errSiteAccountLinked) {
+		writeErrorCode(w, http.StatusConflict, "account_identity_linked", err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save social sign-in")
 		return
