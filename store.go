@@ -28,9 +28,10 @@ var (
 )
 
 type siteStore struct {
-	mu    sync.RWMutex
-	db    *sql.DB
-	sites map[string]site
+	mu         sync.RWMutex
+	db         *sql.DB
+	sites      map[string]site
+	identities accountIdentities
 }
 
 type storedSiteToken struct {
@@ -51,6 +52,7 @@ func (s *siteStore) Close() error {
 func copySite(s site) site {
 	s.Snapshots = slices.Clone(s.Snapshots)
 	s.Comments = slices.Clone(s.Comments)
+	s.AccountIDs = slices.Clone(s.AccountIDs)
 	s.SocialAccounts = maps.Clone(s.SocialAccounts)
 	return s
 }
@@ -94,6 +96,8 @@ func (s *siteStore) add(slug, source string) (site, bool, error) {
 func (s *siteStore) redeem(slug, source string, access siteAccess, activationID string, token storedSiteToken) (site, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	identity := access.loginIdentity()
+	access.accountID = s.identities[identity]
 	for _, entry := range s.sites {
 		if entry.ActivationID == activationID {
 			if entry.Slug == slug && entry.Source == source && access.canView(entry) &&
@@ -125,13 +129,14 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID 
 	if s.slugForTokenLocked(token.hash) != "" {
 		return site{}, false, errTokenUsed
 	}
+	accountID, err := s.ensureAccountLocked(identity)
+	if err != nil {
+		return site{}, false, err
+	}
 	entry := site{
-		Slug: slug, Source: source, Wallet: access.wallet, ActivationID: activationID,
+		Slug: slug, Source: source, AccountIDs: []string{accountID}, ActivationID: activationID,
 		TokenHash: token.hash, TokenCiphertext: token.ciphertext,
 		SourceRevision: rand.Text(), Snapshots: []snapshot{},
-	}
-	if access.social.provider != "" {
-		entry.SocialAccounts = map[string]string{access.social.provider: access.social.hash}
 	}
 	// The new site and its activation ID are stored in one write.
 	return entry, true, s.saveLocked(entry)
@@ -161,17 +166,33 @@ func (s *siteStore) bindWallet(slug, wallet string, replace bool) (site, error) 
 	if !ok {
 		return site{}, errSiteMissing
 	}
-	if entry.Wallet == wallet {
+	identity := loginIdentity{walletProvider, wallet}
+	if accountID := s.identities[identity]; accountID != "" && slices.Contains(entry.AccountIDs, accountID) {
 		return copySite(entry), nil
 	}
-	if entry.Wallet != "" && !replace {
-		return site{}, errWalletBound
+	var previous string
+	for _, accountID := range entry.AccountIDs {
+		methods := s.identities.methods(accountID)
+		if methods[walletProvider] == "" {
+			continue
+		}
+		if !replace {
+			return site{}, errWalletBound
+		}
+		if previous != "" || len(methods) > 1 {
+			return site{}, errSiteAccountLinked
+		}
+		previous = accountID
 	}
-	entry.Wallet = wallet
+	accountID, err := s.ensureAccountLocked(identity)
+	if err != nil {
+		return site{}, err
+	}
+	entry = replaceSiteAccount(entry, previous, accountID)
 	return copySite(entry), s.saveLocked(entry)
 }
 
-func (s *siteStore) bindSocial(tokenHash string, account socialAccount) (site, error) {
+func (s *siteStore) claimSite(tokenHash string, identity loginIdentity) (site, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	slug := s.slugForTokenLocked(tokenHash)
@@ -179,18 +200,18 @@ func (s *siteStore) bindSocial(tokenHash string, account socialAccount) (site, e
 	if !ok {
 		return site{}, errSiteMissing
 	}
-	bound := entry.SocialAccounts[account.provider]
-	if bound == account.hash {
+	if accountID := s.identities[identity]; accountID != "" && slices.Contains(entry.AccountIDs, accountID) {
 		return copySite(entry), nil
 	}
-	if bound != "" {
+	methods, _ := s.identities.forSite(entry.AccountIDs)
+	if methods[identity.provider] != "" {
 		return site{}, errSocialBound
 	}
-	entry = copySite(entry)
-	if entry.SocialAccounts == nil {
-		entry.SocialAccounts = make(map[string]string)
+	accountID, err := s.ensureAccountLocked(identity)
+	if err != nil {
+		return site{}, err
 	}
-	entry.SocialAccounts[account.provider] = account.hash
+	entry = replaceSiteAccount(entry, "", accountID)
 	return entry, s.saveLocked(entry)
 }
 
@@ -201,11 +222,21 @@ func (s *siteStore) removeSocial(slug, provider string) (site, error) {
 	if !ok {
 		return site{}, errSiteMissing
 	}
-	entry = copySite(entry)
-	if _, bound := entry.SocialAccounts[provider]; !bound {
-		return entry, nil
+	var previous string
+	for _, accountID := range entry.AccountIDs {
+		methods := s.identities.methods(accountID)
+		if methods[provider] == "" || provider == walletProvider {
+			continue
+		}
+		if previous != "" || len(methods) > 1 {
+			return site{}, errSiteAccountLinked
+		}
+		previous = accountID
 	}
-	delete(entry.SocialAccounts, provider)
+	if previous == "" {
+		return copySite(entry), nil
+	}
+	entry = replaceSiteAccount(entry, previous, "")
 	return entry, s.saveLocked(entry)
 }
 
@@ -352,19 +383,26 @@ func (s *siteStore) hasSavedSiteTokens() bool {
 }
 
 func (s *siteStore) saveLocked(entry site) error {
+	if err := saveSQLiteSite(s.db.Exec, entry); err != nil {
+		return err
+	}
+	s.sites[entry.Slug] = copySite(entry)
+	return nil
+}
+
+func saveSQLiteSite(exec func(string, ...any) (sql.Result, error), entry site) error {
 	payload, err := json.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("encode site %q: %w", entry.Slug, err)
 	}
 	// The entire site is one row so comments and their delivery tasks commit together.
-	_, err = s.db.Exec(`
+	_, err = exec(`
 		INSERT INTO sites (slug, payload) VALUES (?, ?)
 		ON CONFLICT (slug) DO UPDATE SET payload = excluded.payload
 	`, entry.Slug, string(payload))
 	if err != nil {
 		return fmt.Errorf("save site %q in SQLite: %w", entry.Slug, err)
 	}
-	s.sites[entry.Slug] = copySite(entry)
 	return nil
 }
 

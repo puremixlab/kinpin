@@ -16,7 +16,8 @@ import (
 
 const (
 	siteDBApplicationID = 0x4b50494e // KPIN
-	siteDBVersion       = 1
+	legacySiteDBVersion = 1
+	siteDBVersion       = 2
 )
 
 func openStore(dbFile, legacyFile string) (*siteStore, error) {
@@ -35,12 +36,17 @@ func openStore(dbFile, legacyFile string) (*siteStore, error) {
 		db.Close()
 		return nil, fmt.Errorf("initialize deleted-site activation log: %w", err)
 	}
-	sites, err := readSQLiteSites(db)
+	sites, err := readSQLiteSites(db.Query)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("read site database %q: %w", dbFile, err)
 	}
-	return &siteStore{db: db, sites: sites}, nil
+	identities, err := readAccountIdentities(db.Query)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("read account identities %q: %w", dbFile, err)
+	}
+	return &siteStore{db: db, sites: sites, identities: identities}, nil
 }
 
 func checkSiteDBPath(dbFile string, otherFiles ...string) error {
@@ -127,12 +133,27 @@ func initializeSiteDB(db *sql.DB, legacyFile string) error {
 	if err != nil {
 		return err
 	}
-	if applicationID == siteDBApplicationID && version == siteDBVersion {
+	switch {
+	case applicationID == siteDBApplicationID && version == siteDBVersion:
 		return tx.Commit()
-	}
-	if applicationID != 0 || version != 0 {
+	case applicationID == siteDBApplicationID && version == legacySiteDBVersion:
+	case applicationID == 0 && version == 0:
+		if err := importLegacySiteDB(tx, legacyFile); err != nil {
+			return err
+		}
+	default:
 		return unsupportedSiteDB(applicationID, version)
 	}
+	if err := migrateSiteAccounts(tx); err != nil {
+		return fmt.Errorf("migrate site accounts: %w", err)
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", siteDBVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func importLegacySiteDB(tx *sql.Tx, legacyFile string) error {
 	var hasSchema bool
 	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_schema)").Scan(&hasSchema); err != nil {
 		return err
@@ -161,13 +182,8 @@ func initializeSiteDB(db *sql.DB, legacyFile string) error {
 			return fmt.Errorf("import legacy site %q: %w", slug, err)
 		}
 	}
-	if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d", siteDBApplicationID)); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", siteDBVersion)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.Exec(fmt.Sprintf("PRAGMA application_id = %d", siteDBApplicationID))
+	return err
 }
 
 func readLegacySites(file string) (map[string]site, error) {
@@ -191,8 +207,8 @@ func readLegacySites(file string) (map[string]site, error) {
 	return sites, nil
 }
 
-func readSQLiteSites(db *sql.DB) (map[string]site, error) {
-	rows, err := db.Query("SELECT slug, payload FROM sites")
+func readSQLiteSites(query func(string, ...any) (*sql.Rows, error)) (map[string]site, error) {
+	rows, err := query("SELECT slug, payload FROM sites")
 	if err != nil {
 		return nil, err
 	}
@@ -219,15 +235,42 @@ func exportSites(dbFile, output string) error {
 		return err
 	}
 	defer db.Close()
-	applicationID, version, err := readSiteDBVersion(db.QueryRow)
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	if applicationID != siteDBApplicationID || version != siteDBVersion {
+	defer tx.Rollback()
+	applicationID, version, err := readSiteDBVersion(tx.QueryRow)
+	if err != nil {
+		return err
+	}
+	if applicationID != siteDBApplicationID || (version != legacySiteDBVersion && version != siteDBVersion) {
 		return unsupportedSiteDB(applicationID, version)
 	}
-	sites, err := readSQLiteSites(db)
+	sites, err := readSQLiteSites(tx.Query)
 	if err != nil {
+		return err
+	}
+	if version == siteDBVersion {
+		identities, err := readAccountIdentities(tx.Query)
+		if err != nil {
+			return err
+		}
+		for slug, entry := range sites {
+			credentials, representable := identities.forSite(entry.AccountIDs)
+			if !representable {
+				return fmt.Errorf("site %q has multiple accounts for one sign-in provider, which the legacy format cannot represent", slug)
+			}
+			entry.Wallet = credentials[walletProvider]
+			delete(credentials, walletProvider)
+			if len(credentials) > 0 {
+				entry.SocialAccounts = credentials
+			}
+			entry.AccountIDs = nil
+			sites[slug] = entry
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	file, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

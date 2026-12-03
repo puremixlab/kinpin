@@ -34,6 +34,7 @@ type snapshot struct {
 	ensTarget  string
 }
 
+// Wallet and SocialAccounts carry the legacy import and export format.
 type site struct {
 	CommentsEnabled bool              `json:"commentsEnabled,omitempty"`
 	Comments        []comment         `json:"comments,omitempty"`
@@ -49,6 +50,7 @@ type site struct {
 	TokenHash       string            `json:"tokenHash,omitempty"`
 	TokenCiphertext string            `json:"tokenCiphertext,omitempty"`
 	ActivationID    string            `json:"activationId,omitempty"`
+	AccountIDs      []string          `json:"accountIds,omitempty"`
 	Wallet          string            `json:"wallet,omitempty"`
 	SocialAccounts  map[string]string `json:"socialAccounts,omitempty"`
 	LastChecked     *time.Time        `json:"lastChecked,omitempty"`

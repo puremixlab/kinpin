@@ -6,7 +6,6 @@ const states = {
   error: '同步失败',
 };
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
-export const socialNames = Object.freeze({ google: 'Google', github: 'GitHub' });
 const settingsErrors = {
   invalid_display_name: '显示名称最多 80 个字符，请去除换行和其他控制字符。',
   invalid_source: '请输入有效的 ENS 或 IPNS 发布来源。',
@@ -96,7 +95,7 @@ function setupSiteToken(panel, endpoint, { api, message, copySecret }, initialTo
 }
 
 export function renderSite(site, {
-  api, message, getWalletSession, copySecret, onUpdate, onDelete, canDisconnectSocial, canViewToken, initialToken,
+  api, message, copySecret, onUpdate, onDelete, canViewToken, initialToken,
 }) {
   const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
   const snapshotTemplate = document.getElementById('snapshot-template');
@@ -115,10 +114,6 @@ export function renderSite(site, {
   const infoFeedback = part('info-message');
   const deleteButton = part('delete-site');
   const deleteFeedback = part('delete-message');
-  const bind = part('bind-wallet');
-  const walletFeedback = part('wallet-feedback');
-  const socialList = part('social-accounts');
-  const socialFeedback = part('social-feedback');
   let current = site;
   let renderedVersions;
   let infoRevision = 0;
@@ -146,41 +141,6 @@ export function renderSite(site, {
       row.querySelector('[data-version-link]').href = version.url;
       return row;
     }));
-  }
-
-  function renderSocialAccounts(providers = []) {
-    const listKey = providers.join(',');
-    if (socialList.dataset.providers === listKey) return;
-    socialList.dataset.providers = listKey;
-    part('social-setting').hidden = providers.length === 0;
-    const rows = providers.filter(provider => Object.hasOwn(socialNames, provider)).map(provider => {
-      const row = document.createElement('li');
-      const label = socialNames[provider];
-      row.textContent = label;
-      if (canDisconnectSocial) {
-        const disconnect = document.createElement('button');
-        disconnect.type = 'button';
-        disconnect.className = 'secondary compact';
-        disconnect.setAttribute('aria-label', `解除 ${label} 关联`);
-        disconnect.textContent = '解除关联';
-        disconnect.addEventListener('click', async () => {
-          disconnect.disabled = true;
-          message(socialFeedback, '正在解除关联…');
-          try {
-            const { payload } = await api(endpoint + '/social/' + provider, { method: 'DELETE' });
-            update(payload);
-            message(socialFeedback, `已解除 ${label} 关联。`);
-          } catch (error) {
-            message(socialFeedback, error.message, true);
-          } finally {
-            disconnect.disabled = false;
-          }
-        });
-        row.append(disconnect);
-      }
-      return row;
-    });
-    socialList.replaceChildren(...rows);
   }
 
   function show(entry) {
@@ -217,11 +177,6 @@ export function renderSite(site, {
     part('current-path').textContent = entry.current?.path ?? '暂无';
     part('observed-row').hidden = !entry.observed || entry.observed === entry.current?.path;
     part('observed').textContent = entry.observed ?? '';
-    const owner = part('owner');
-    owner.hidden = !entry.wallet;
-    owner.textContent = entry.wallet ?? '';
-    bind.hidden = Boolean(entry.wallet);
-    renderSocialAccounts(entry.socialProviders);
     renderSnapshots(entry);
   }
 
@@ -331,22 +286,6 @@ export function renderSite(site, {
     } catch {
       link.focus();
       message(feedback, '无法访问剪贴板，请用浏览器的复制链接功能。', true);
-    }
-  });
-  bind.addEventListener('click', async () => {
-    bind.disabled = true;
-    try {
-      const proof = await getWalletSession(walletFeedback);
-      if (!card.isConnected) return;
-      const { payload } = await api(endpoint + '/wallet', {
-        method: 'PUT', data: { walletSession: proof.token },
-      });
-      update(payload);
-      message(walletFeedback, '已关联。下次可用这个钱包登录。');
-    } catch (error) {
-      message(walletFeedback, error.status === 409 ? '这个站点已经关联了钱包。' : error.message, true);
-    } finally {
-      bind.disabled = false;
     }
   });
   checkbox.addEventListener('change', () => message(feedback, ''));

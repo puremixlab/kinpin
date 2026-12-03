@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -48,21 +47,19 @@ type siteView struct {
 	CommentsEnabled         bool               `json:"commentsEnabled,omitempty"`
 	CommentCounts           *commentCountsView `json:"commentCounts,omitempty"`
 	TelegramReviewAvailable bool               `json:"telegramReviewAvailable,omitempty"`
-	Slug                    string         `json:"slug"`
-	DisplayName             string         `json:"displayName,omitempty"`
-	Source                  string         `json:"source"`
-	Revision                string         `json:"revision,omitempty"`
-	Wallet                  string         `json:"wallet,omitempty"`
-	SocialProviders         []string       `json:"socialProviders,omitempty"`
-	Status                  string         `json:"status"`
-	SwarmPeerID             string         `json:"swarmPeerId,omitempty"`
-	URL                     string         `json:"url"`
-	Gateway                 *gatewayView   `json:"gateway,omitempty"`
-	LastChecked             *time.Time     `json:"lastChecked,omitempty"`
-	Observed                string         `json:"observed,omitempty"`
-	LastError               string         `json:"lastError,omitempty"`
-	Current                 *snapshotView  `json:"current,omitempty"`
-	Snapshots               []snapshotView `json:"snapshots"`
+	Slug                    string             `json:"slug"`
+	DisplayName             string             `json:"displayName,omitempty"`
+	Source                  string             `json:"source"`
+	Revision                string             `json:"revision,omitempty"`
+	Status                  string             `json:"status"`
+	SwarmPeerID             string             `json:"swarmPeerId,omitempty"`
+	URL                     string             `json:"url"`
+	Gateway                 *gatewayView       `json:"gateway,omitempty"`
+	LastChecked             *time.Time         `json:"lastChecked,omitempty"`
+	Observed                string             `json:"observed,omitempty"`
+	LastError               string             `json:"lastError,omitempty"`
+	Current                 *snapshotView      `json:"current,omitempty"`
+	Snapshots               []snapshotView     `json:"snapshots"`
 }
 
 type gatewayView struct {
@@ -78,21 +75,32 @@ type siteAccess struct {
 	wallet    string
 	social    socialAccount
 	socialRef string
+	accountID string
+}
+
+func (a siteAccess) loginIdentity() loginIdentity {
+	if a.wallet != "" {
+		return loginIdentity{walletProvider, a.wallet}
+	}
+	return loginIdentity{a.social.provider, a.social.hash}
 }
 
 func (a siteAccess) hasAccount() bool {
-	return a.wallet != "" || a.social.provider != ""
+	return a.loginIdentity().valid()
 }
 
 func (a siteAccess) canView(entry site) bool {
 	return a.admin || (a.slug != "" && a.slug == entry.Slug) ||
-		(a.wallet != "" && a.wallet == entry.Wallet) ||
-		(a.social.hash != "" && entry.SocialAccounts[a.social.provider] == a.social.hash)
+		(a.accountID != "" && slices.Contains(entry.AccountIDs, a.accountID))
 }
 
 type siteAccessKey struct{}
 
-const deleteSitePattern = "DELETE /api/v1/sites/{slug}"
+const (
+	deleteSitePattern     = "DELETE /api/v1/sites/{slug}"
+	linkWalletPattern     = "POST /api/v1/account/wallet"
+	unlinkIdentityPattern = "DELETE /api/v1/account/identities/{provider}"
+)
 
 func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.RoundTripper) *hostingHandler {
 	brand := cfg.brand
@@ -130,6 +138,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 		s.registerTelegramSettings()
 	}
 	s.registerSocial()
+	s.registerAccount()
 	s.registerAdminAuth()
 	return s
 }
@@ -164,7 +173,8 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.swarmProxy.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/v1/sites") || strings.HasPrefix(r.URL.Path, "/api/v1/comments/") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/sites") || strings.HasPrefix(r.URL.Path, "/api/v1/comments/") ||
+			strings.HasPrefix(r.URL.Path, "/api/v1/account") {
 			defer s.lockSiteRequest(r)()
 		}
 		if publicCommentPath(r.URL.Path) {
@@ -197,6 +207,7 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
+			access.accountID = s.store.accountID(access.loginIdentity())
 			r = r.WithContext(context.WithValue(r.Context(), siteAccessKey{}, access))
 		}
 		s.admin.ServeHTTP(w, r)
@@ -222,10 +233,12 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// Keep authorization and request writes within the same lifetime of a registration.
+// Keep authorization and request writes within the same lifetime of a registration or account grant.
 func (s *hostingHandler) lockSiteRequest(r *http.Request) func() {
-	if r.Method == http.MethodDelete {
-		if _, pattern := s.admin.Handler(r); pattern == deleteSitePattern {
+	if r.Method == http.MethodDelete || r.Method == http.MethodPost {
+		_, pattern := s.admin.Handler(r)
+		switch pattern {
+		case deleteSitePattern, linkWalletPattern, unlinkIdentityPattern:
 			s.siteLifecycle.Lock()
 			return s.siteLifecycle.Unlock
 		}
@@ -538,8 +551,6 @@ func (s *hostingHandler) view(entry site) siteView {
 	view := siteView{
 		CommentsEnabled:         entry.CommentsEnabled,
 		TelegramReviewAvailable: s.telegram != nil,
-		Wallet:                  entry.Wallet,
-		SocialProviders:         slices.Sorted(maps.Keys(entry.SocialAccounts)),
 		Slug:                    entry.Slug, DisplayName: entry.DisplayName, Source: entry.Source, Revision: entry.SourceRevision,
 		Status: "pending", URL: s.siteURL(entry.Slug), SwarmPeerID: s.swarmPeerID,
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,

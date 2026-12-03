@@ -960,23 +960,23 @@ select option { background: #0d121f; color: var(--ink); }
 .snapshot-list a { white-space: nowrap; }
 .current-tag { padding: .15rem .42rem; font-size: .71rem; }
 
-.site-info, .gateway, .gateway-unavailable, .wallet-setting, .site-removal { margin-top: .9rem; }
+.site-info, .gateway, .gateway-unavailable, .site-danger-zone, .site-removal { margin-top: .9rem; }
 .site-info label { display: block; margin-top: .65rem; }
 .gateway-url { display: inline-block; margin-top: .28rem; font: .87rem/1.5 var(--mono); }
 .check { display: flex; align-items: start; gap: .52rem; cursor: pointer; margin-block: .72rem .26rem; }
 .check input { margin: .15rem 0 0; inline-size: 1.09rem; block-size: 1.09rem; accent-color: var(--brand); flex: 0 0 auto; }
-.wallet-setting { padding-top: .82rem; border-block-start: 1px solid var(--line); }
-.wallet-setting > :is(p, button) { margin-top: .34rem; }
+.site-danger-zone { padding-top: .82rem; border-block-start: 1px solid var(--line); }
+.site-danger-zone > p { margin-top: .34rem; }
 
-.site-social-accounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .45rem 1rem;
-  margin-top: .44rem;
+.account-method-list {
+  display: grid;
+  gap: .55rem;
+  margin-block: .72rem;
   padding: 0;
   list-style: none;
 }
-.site-social-accounts li { display: flex; align-items: center; gap: .55rem; font-size: .85rem; }
+.account-method-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; font-size: .85rem; }
+.account-method-list .wallet-address { overflow-wrap: anywhere; }
 #claim-site button { margin-top: .48rem; }
 .comment-settings textarea { resize: vertical; }
 .comment-settings summary { font-size: .98rem; }

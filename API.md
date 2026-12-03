@@ -63,7 +63,7 @@ Telegram 向 `POST /api/v1/integrations/telegram/webhook/{slug}/{botId}` 投递�
 | `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 更改显示名称、发布来源或公共网关设置 |
 | `DELETE /api/v1/sites/{slug}` | `204` | 管理员或已关联的账号删除站点登记 |
 | `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或已关联的账号为站点设置或撤销客户令牌 |
-| `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 关联钱包到已有站点 |
+| `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 兼容旧客户端，把此站点授权给经钱包验证的账号 |
 | `GET /api/v1/admin/brand` | `200`，品牌设置 | 用管理员令牌读取当前名称、主色、标志和图标地址 |
 | `PUT /api/v1/admin/brand` | `200`，品牌设置 | 用管理员令牌保存品牌 |
 
@@ -128,7 +128,7 @@ Content-Type: application/json
 
 1. 调用 `POST /api/v1/sites/wallet/challenge`，提交 `address` 和十进制字符串 `chainId`。响应包含 Sign-In with Ethereum `message` 和 `ticket`。
 2. 通过钱包对原样消息执行 `personal_sign`，调用 `POST /api/v1/sites/wallet/verify` 提交 `ticket` 和 `signature`。链下挑战在 5 分钟内有效，且每个挑战仅可验签一次。成功响应中的 `token` 是有效期 8 小时的钱包会话。
-3. 用 `Authorization: Bearer <钱包会话令牌>` 查看地址关联的站点或自助登记。已有站点可通过其站点令牌或管理员令牌调用 `PUT /api/v1/sites/{slug}/wallet`，请求体为 `{"walletSession":"<钱包会话令牌>"}`。
+3. 用 `Authorization: Bearer <钱包会话令牌>` 查看该账号管理的站点，或自助登记。兼容接口 `PUT /api/v1/sites/{slug}/wallet` 接受 `{"walletSession":"<钱包会话令牌>"}`，由该站点的令牌或管理员会话授权。
 
 当前验签支持普通 Ethereum 账户的签名恢复。[Sign-In with Ethereum 标准](https://eips.ethereum.org/EIPS/eip-4361)
 
@@ -140,10 +140,24 @@ Content-Type: application/json
 | `GET /auth/social/{provider}/start` | 发起浏览器授权，使用 `next` 返回工作台或开通页 |
 | `GET /auth/social/{provider}/callback` | 完成平台回调并写入 HttpOnly 会话 Cookie |
 | `POST /api/v1/auth/logout` | 退出并撤销当前社交会话，成功返回 `204` |
-| `POST /api/v1/sites/claim` | 社交账号提交 `{"token":"<站点令牌>"}` 以关联已有站点 |
-| `DELETE /api/v1/sites/{slug}/social/{provider}` | 使用站点令牌、关联钱包或管理员令牌解除该平台的关联 |
+| `POST /api/v1/sites/claim` | 登录后提交 `{"token":"<站点令牌>"}`，将该站点授权给当前账号 |
+| `DELETE /api/v1/sites/{slug}/social/{provider}` | 兼容旧客户端，用于撤销一个独立社交账号在此站点的授权。账号有多种登录方式时返回 `409 account_identity_linked` |
 
-浏览器会话有效期为 8 小时。使用会话的写请求须来自 Kinpin 的相同 Origin，并通过 `X-Kinpin-Session` 提供当前会话的 `ref`。站点对象的 `socialProviders` 字段含已关联的平台名称。
+浏览器会话有效期为 8 小时。使用会话的写请求须来自 Kinpin 的相同 Origin，并通过 `X-Kinpin-Session` 提供当前会话的 `ref`。
+
+### 账号设置
+
+钱包和社交平台绑定到 Kinpin 账号。站点按账号授权。登录方式通过账号接口读取，使用社交会话时须同时提供 `X-Kinpin-Session`。
+
+| 方法和路径 | 功能 |
+| --- | --- |
+| `GET /api/v1/account` | 返回可选的钱包地址 `wallet`、`socialProviders` 和当前登录方式 `currentProvider` |
+| `POST /api/v1/account/wallet/challenge` | 提交 `address`、十进制 `chainId` 及可选的 `merge`，取得当前账号专用的关联签名挑战 |
+| `POST /api/v1/account/wallet` | 提交 `ticket` 和 `signature`，验证后关联钱包并返回账号对象 |
+| `POST /api/v1/account/social/{provider}` | 提交 `{"merge":false}`，取得授权 `url`，并写入本次关联的浏览器 Cookie。完成 OAuth 后返回账号设置 |
+| `DELETE /api/v1/account/identities/{provider}` | 解除 `wallet`、`github` 或 `google` 登录方式，成功返回 `204` |
+
+当另一种登录方式已有 Kinpin 账号时，须在发起签名或授权前确认合并，并传入 `merge: true`。验证成功后，双方原有的站点权限合并。每个账号可关联一个钱包和每个平台的一个身份。已有账号或同类身份发生冲突时，返回 `account_merge_required` 或 `account_provider_conflict`。解除关联后，站点授权留在原账号。删除最后一种方式时返回 `409 last_login_method`。
 
 ## 检查更新与读取状态
 
