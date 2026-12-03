@@ -126,14 +126,17 @@ func (s *hostingHandler) registerSettingsPage() {
 				mediaType += "; charset=utf-8"
 			}
 			w.Header().Set("Content-Type", mediaType)
-			policy := "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			policy := "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			scriptSources, connectSources := "'self'", "'self'"
 			if asset.mediaType == "text/html" {
+				scriptSources += " https://static.cloudflareinsights.com"
+				connectSources += " https://cloudflareinsights.com"
 				policy += "; img-src 'self'; font-src 'self'"
 				if asset.file == "home.html" {
 					policy += "; media-src 'self'"
 				}
 			}
-			w.Header().Set("Content-Security-Policy", policy)
+			w.Header().Set("Content-Security-Policy", policy+"; script-src "+scriptSources+"; connect-src "+connectSources)
 			if path != "/" {
 				w.Header().Set("X-Robots-Tag", "noindex")
 			}

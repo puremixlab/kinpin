@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,6 +46,19 @@ func TestPublicLandingAndWorkbenchRoutes(t *testing.T) {
 		if !strings.Contains(body, `id="login-panel" aria-labelledby="login-title" hidden`) ||
 			!strings.Contains(body, `id="session-loading"`) {
 			t.Errorf("%s should keep the login form hidden while the browser checks the session", path)
+		}
+	}
+
+	for _, path := range []string{"/", "/console", "/settings.js"} {
+		script := "script-src 'self'"
+		connect := "connect-src 'self'"
+		if path != "/settings.js" {
+			script += " https://static.cloudflareinsights.com"
+			connect += " https://cloudflareinsights.com"
+		}
+		policy := strings.Split(get(path, nil).Header().Get("Content-Security-Policy"), "; ")
+		if !slices.Contains(policy, script) || !slices.Contains(policy, connect) {
+			t.Errorf("%s served unexpected script or connection sources: %v", path, policy)
 		}
 	}
 
