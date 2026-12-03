@@ -231,16 +231,6 @@
 
         <section id="detail-panel" aria-label="站点详情" hidden>
           <a class="back-link" href="/console/sites" data-console-link>← 所有站点</a>
-      <section class="card token-panel" id="activation-result" aria-labelledby="result-title" hidden>
-        <h2 id="result-title">站点已登记</h2>
-        <p class="hint">先保存这次生成的站点令牌。发布客户端可用它查看同步状态。</p>
-        <label for="issued-site-token">站点令牌</label>
-        <div class="secret-row">
-          <input id="issued-site-token" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
-          <button type="button" class="secondary" id="copy-site-token">复制令牌</button>
-        </div>
-        <p class="message" id="token-message" role="status"></p>
-      </section>
           <div id="sites"></div>
         </section>
 
@@ -455,6 +445,18 @@
           <div class="path-row"><dt>正在提供的已核验版本</dt><dd><code data-current-path></code></dd></div>
           <div class="path-row" data-observed-row hidden><dt>最近发现的版本</dt><dd><code data-observed></code></dd></div>
         </dl>
+      </section>
+
+      <section class="card token-panel" data-site-token-panel aria-labelledby="site-token-title" hidden>
+        <div class="list-heading">
+          <div><h3 id="site-token-title">站点令牌</h3><p class="hint">用于在 Kinpage 接入托管或调用站点 API。</p></div>
+          <button type="button" class="secondary" data-site-token-toggle aria-expanded="false" aria-controls="site-token-row">查看令牌</button>
+        </div>
+        <div class="secret-row" id="site-token-row" data-site-token-row hidden>
+          <input class="secret" type="text" data-site-token-value aria-label="站点令牌" readonly spellcheck="false" autocomplete="off">
+          <button type="button" class="secondary" data-site-token-copy>复制令牌</button>
+        </div>
+        <p class="message" data-site-token-feedback role="status"></p>
       </section>
 
       <section class="card snapshots-panel">

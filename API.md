@@ -231,7 +231,9 @@ Content-Type: application/json
 
 ### 客户令牌
 
-管理员调用 `PUT /api/v1/sites/{slug}/access`，请求为 `{"token":"kp_<base64url>"}`。使用 32 个密码学随机字节，以无填充的 base64url 编码并加前缀 `kp_`。每个站点有一个客户令牌，可以用相同请求重试。更换令牌后旧令牌失效，传 `{"token":""}` 撤销。Kinpin 只保存令牌的 SHA-256 摘要。
+管理员、关联钱包或关联社交账号可以调用 `PUT /api/v1/sites/{slug}/access`，请求为 `{"token":"kp_<base64url>"}`。使用 32 个密码学随机字节，以无填充的 base64url 编码并加前缀 `kp_`。每个站点有一个客户令牌，可以用相同请求重试。更换令牌后旧令牌失效，传 `{"token":""}` 撤销。Kinpin 使用 SHA-256 摘要验证客户端令牌，并加密保存可供查看的副本。
+
+同一授权范围内可以调用 `GET /api/v1/sites/{slug}/access` 读取 `{"token":"kp_…"}`。使用浏览器会话时须提供当前的 `X-Kinpin-Session`。响应禁止缓存。旧版只有摘要的令牌在客户端下次成功使用后自动补存。未配置令牌时返回 `404 site_token_not_configured`，旧令牌尚未补存时返回 `404 site_token_not_saved`。
 
 可以在 PowerShell 中按下列方式为已登记的站点生成并设置令牌。将 `$siteToken` 安全交给客户。
 

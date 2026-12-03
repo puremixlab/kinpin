@@ -34,6 +34,7 @@ type config struct {
 	syncTimeout      time.Duration
 	socialProviders  map[string]oauthCredentials
 	brand            *brandState
+	siteTokenVault   *secretVault
 	telegram         *telegramConfig
 	telegramWebhook  *url.URL
 	telegramVault    *telegramVault
@@ -67,6 +68,10 @@ func run(cfg config) error {
 		return err
 	}
 	defer store.Close()
+	cfg.siteTokenVault, err = openSecretVault(cfg.sqliteFile+".site-token.key", store.hasSavedSiteTokens())
+	if err != nil {
+		log.Printf("Site token viewing unavailable: %v", err)
+	}
 	if cfg.telegramWebhook != nil {
 		cfg.telegramVault, err = openTelegramVault(cfg.sqliteFile+".telegram.key", store.hasSiteTelegramBots())
 		if err != nil {

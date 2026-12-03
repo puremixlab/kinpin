@@ -25,6 +25,11 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	baseURL, _ := url.Parse(origin)
 	gatewayURL, _ := url.Parse("http://127.0.0.1:8080")
 	cfg := config{baseURL: baseURL, ensGatewayDomain: "ethna.me", publicHostSuffix: "--pin.ethna.me", token: admin, gatewayURL: gatewayURL}
+	vault, err := openSecretVault(statePath+".site-token.key", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.siteTokenVault = vault
 	session, err := cfg.sealWallet(walletSessionPurpose, walletSession{Address: address, ExpiresAt: time.Now().Add(time.Hour).Unix()})
 	if err != nil {
 		t.Fatal(err)
@@ -72,10 +77,23 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	}
 
 	reopened := openTestSiteStore(t, statePath)
+	cfg.siteTokenVault, err = openSecretVault(statePath+".site-token.key", reopened.hasSavedSiteTokens())
+	if err != nil {
+		t.Fatal(err)
+	}
 	handler = makeHandler(reopened)
+	revealed := do(http.MethodGet, api+"/customer/access", walletAuth, "", http.StatusOK)
+	assertRevealedSiteToken(t, revealed, key)
+	database, err := os.ReadFile(statePath)
+	if err != nil || strings.Contains(string(database), key) {
+		t.Fatalf("the active site's plaintext token was stored in SQLite: %v", err)
+	}
 	do(http.MethodPost, api, walletAuth, registration, http.StatusOK)
 	do(http.MethodPost, api, walletAuth, strings.Replace(registration, `"customer"`, `"another"`, 1), http.StatusConflict)
 	listing := do(http.MethodGet, api, customerAuth, "", http.StatusOK)
+	if strings.Contains(listing.Body.String(), key) || strings.Contains(listing.Body.String(), "tokenCiphertext") {
+		t.Fatal("site listings must not include secret fields")
+	}
 	var sites []siteView
 	if err := json.Unmarshal(listing.Body.Bytes(), &sites); err != nil || len(sites) != 1 || sites[0].Slug != "customer" ||
 		listing.Header().Get("X-Kinpin-Access") != "" {
@@ -107,7 +125,7 @@ func TestActivationCannotCreateTwoSitesConcurrently(t *testing.T) {
 	for _, slug := range []string{"first-site", "second-site"} {
 		go func() {
 			<-start
-			_, _, err := store.redeem(slug, slug+".eth", siteAccess{wallet: "wallet-" + slug}, "same-opening", "hash-"+slug)
+			_, _, err := store.redeem(slug, slug+".eth", siteAccess{wallet: "wallet-" + slug}, "same-opening", storedSiteToken{hash: "hash-" + slug})
 			results <- err
 		}()
 	}

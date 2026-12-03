@@ -43,7 +43,7 @@ func TestSiteTelegramBotsUseSeparateWebhookAndReviewState(t *testing.T) {
 	}
 	betaToken := "kp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	betaHash, _ := customerTokenHash(betaToken)
-	if err := store.setToken("beta", betaHash); err != nil {
+	if err := store.setToken("beta", storedSiteToken{hash: betaHash}); err != nil {
 		t.Fatal(err)
 	}
 

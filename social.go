@@ -666,6 +666,9 @@ func (s *hostingHandler) claimSocialSite(w http.ResponseWriter, r *http.Request)
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not save social sign-in")
 	default:
+		if entry.TokenCiphertext == "" {
+			s.rememberLegacySiteToken(entry.Slug, hash, body.Token)
+		}
 		writeJSON(w, http.StatusOK, s.view(entry))
 	}
 }

@@ -114,6 +114,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.admin.HandleFunc(deleteSitePattern, s.deleteSite)
 	s.admin.HandleFunc("POST /api/v1/sites/{slug}/sync", s.syncSite)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/settings", s.updateSettings)
+	s.admin.HandleFunc("GET /api/v1/sites/{slug}/access", s.getSiteToken)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/access", s.updateAccess)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/wallet", s.bindSiteWallet)
 	s.registerSettingsPage()
@@ -236,7 +237,11 @@ func (s *hostingHandler) authorize(r *http.Request) siteAccess {
 		return siteAccess{wallet: address}
 	}
 	if hash, ok := customerTokenHash(token); ok {
-		return siteAccess{slug: s.store.slugForToken(hash)}
+		slug, legacy := s.store.siteForToken(hash)
+		if legacy {
+			s.rememberLegacySiteToken(slug, hash, token)
+		}
+		return siteAccess{slug: slug}
 	}
 	return siteAccess{}
 }
@@ -333,7 +338,7 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "use kp_ followed by 32 random bytes encoded as base64url")
 			return
 		}
-		entry, created, err = s.store.redeem(input.Slug, source, access, activationID, hash)
+		entry, created, err = s.store.redeem(input.Slug, source, access, activationID, s.protectSiteToken(input.Slug, hash, *input.Token))
 	}
 	switch {
 	case errors.Is(err, errSlugTaken):
@@ -467,16 +472,17 @@ func (s *hostingHandler) updateAccess(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "expected a token string")
 		return
 	}
-	var hash string
+	slug := r.PathValue("slug")
+	var token storedSiteToken
 	if *input.Token != "" {
-		var ok bool
-		hash, ok = s.newSiteTokenHash(*input.Token)
+		hash, ok := s.newSiteTokenHash(*input.Token)
 		if !ok {
 			writeError(w, http.StatusBadRequest, "use kp_ followed by 32 random bytes encoded as base64url")
 			return
 		}
+		token = s.protectSiteToken(slug, hash, *input.Token)
 	}
-	switch err := s.store.setToken(r.PathValue("slug"), hash); {
+	switch err := s.store.setToken(slug, token); {
 	case errors.Is(err, errSiteMissing):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, errTokenUsed):

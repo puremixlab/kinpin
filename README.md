@@ -73,6 +73,8 @@ KINPIN_BRAND_ICON_FILE=/brand/favicon.png
 2. 客户从开通页用钱包签名或已启用的社交账号登录，填入开通码、站点标识及已发布的 ENS 或 IPNS 名称。登记后复制站点令牌供发布客户端使用。[Kinpin 开通页](https://pin.ethna.me/activate)
 3. 以后用登记时的账号登录，即可查看和管理站点。符合条件的单级 `.eth` 来源可以按需启用公共网关。原生 IPNS 来源可以使用 Kinpin 的托管和快照网址。
 
+在站点详情点击「查看令牌」，即可查看并复制当前站点令牌。管理员和已关联的账号可以查看。旧版令牌在发布客户端下一次用原令牌请求 Kinpin 时自动加密保存。
+
 已有站点可以用当前令牌进入设置，在站点卡片点「关联钱包」并签名。钱包登录使用 [Sign-In with Ethereum](https://eips.ethereum.org/EIPS/eip-4361) 格式的链下签名。当前支持普通 Ethereum 钱包账户。
 
 已有站点也可以关联社交账号。用 Google 或 GitHub 登录后，在工作台「访问与开通」输入对应的站点令牌。站点最多可关联一个 Google 账号和一个 GitHub 账号。用站点令牌、关联钱包或管理员令牌进入站点设置，可以解除社交账号关联。
@@ -168,6 +170,8 @@ docker compose logs --tail 50 hosting
 ### SQLite 站点状态
 
 站点、授权、快照、评论和 Telegram 投递任务存入 SQLite，每个站点使用一行，评论与投递任务在同一次写入中保存。默认数据库为 `data/sites.sqlite`，Compose 内为 `/state/sites.sqlite`。
+
+令牌的查看副本以密文保存在站点数据库中。迁移或还原数据库时一并保留同目录下的 `<数据库文件名>.site-token.key`，例如 `sites.sqlite.site-token.key`。
 
 首次打开新数据库时，Kinpin 在一个事务中导入 `KINPAGE_HOSTING_STATE_FILE` 指向的旧 JSON，默认是 `data/sites.json`。导入后保留原文件，后续启动读取 SQLite。导入失败会在开始提供服务前报错，修复源文件后可以重启重试。直接运行程序时，可以用 `KINPIN_SQLITE_FILE` 指定数据库位置。品牌和社交登录配置保存在旧 JSON 所在目录的 `branding.json` 和 `social.json`。
 
