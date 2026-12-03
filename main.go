@@ -30,6 +30,7 @@ type config struct {
 	rpcURL           *url.URL
 	gatewayURL       *url.URL
 	gatewayHost      string
+	swarmWebSocket   bool
 	interval         time.Duration
 	syncTimeout      time.Duration
 	socialProviders  map[string]oauthCredentials
@@ -90,6 +91,17 @@ func run(cfg config) error {
 	}
 	tracker := newTracker(store, node, cfg.interval, cfg.syncTimeout)
 	handler := newHandler(cfg, store, tracker, transport)
+	if cfg.swarmWebSocket {
+		peerCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		peerID, err := node.swarmPeerID(peerCtx)
+		cancel()
+		if err != nil {
+			log.Printf("Kubo swarm WebSocket unavailable: %v", err)
+		} else {
+			handler.swarmPeerID = peerID
+			handler.swarmProxy = newSwarmProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:4002"}, transport)
+		}
+	}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
@@ -218,6 +230,7 @@ func readConfig() (config, error) {
 	if err != nil {
 		return config{}, err
 	}
+	cfg.swarmWebSocket = getenv("KINPIN_SWARM_WEBSOCKET", "false") == "true"
 	cfg.interval, err = durationEnv("KINPAGE_HOSTING_CHECK_INTERVAL", "1m")
 	if err != nil {
 		return config{}, err

@@ -191,6 +191,8 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 `compose.ethna.yaml` 让 Nginx 通过 `my_net` 网络访问托管服务。安装 `deploy/00-kinpin.conf` 到 Nginx 的 `conf.d`，运行 `nginx -t` 检查后再重载。配置使用现有网关的源站证书和回源校验。健康入口为 [pin.ethna.me/healthz](https://pin.ethna.me/healthz)。
 
+该部署也在 `pin.ethna.me` 提供 IPFS WebSocket。支持此功能的 Kinpage 在发布或触发同步时会连接这一入口，Kinpin 通过该连接递归拉取内容。Kubo 管理 API 仍监听容器回环地址。
+
 ### 在原来的公共网关地址打开托管站点
 
 1. 登记来源时选用对应的 ENS 名称，例如 `example.eth`。

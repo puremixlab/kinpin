@@ -187,6 +187,7 @@ Content-Type: application/json
 | `source` | string | 规范化后的 ENS 或 IPNS 名称 |
 | `revision` | string，可省略 | 登记或发布来源的版本，用于确认删除时对应的是同一份登记 |
 | `status` | string | 当前同步状态，见下表 |
+| `swarmPeerId` | string，可省略 | Kinpin 的 IPFS 节点 ID。返回此字段时，发布端可通过同一 HTTPS 服务地址的 WebSocket 与该节点建立直连。 |
 | `url` | string | 长期托管网址，内容随当前快照更新 |
 | `lastChecked` | string，可省略 | 最近一次检查完成的 UTC 时间，使用 RFC 3339 |
 | `observed` | string，可省略 | 最近一次检查解析出的 `/ipfs/<CID>[/子目录]`。解析失败时省略。 |
