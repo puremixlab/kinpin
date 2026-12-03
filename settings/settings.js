@@ -869,7 +869,9 @@ document.addEventListener('click', event => {
 });
 window.addEventListener('popstate', () => showPage());
 window.ethereum?.on?.('accountsChanged', accounts => {
-  if (walletAddress && accounts[0]?.toLowerCase() !== walletAddress) {
+  const address = accounts[0]?.toLowerCase();
+  // An empty account list can mean the wallet is locked.
+  if (walletAddress && address && address !== walletAddress) {
     clearSession();
     message(walletMessage, '钱包账户已切换，请重新签名。');
   }
