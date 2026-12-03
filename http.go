@@ -12,6 +12,8 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +29,8 @@ type hostingHandler struct {
 	tracker        *tracker
 	admin          *http.ServeMux
 	gateway        http.Handler
+	swarmProxy     http.Handler
+	swarmPeerID    string
 	walletProofs   *walletProofs
 	social         *socialAuth
 	adminAuth      *adminAuth
@@ -50,6 +54,7 @@ type siteView struct {
 	Wallet                  string         `json:"wallet,omitempty"`
 	SocialProviders         []string       `json:"socialProviders,omitempty"`
 	Status                  string         `json:"status"`
+	SwarmPeerID             string         `json:"swarmPeerId,omitempty"`
 	URL                     string         `json:"url"`
 	Gateway                 *gatewayView   `json:"gateway,omitempty"`
 	LastChecked             *time.Time     `json:"lastChecked,omitempty"`
@@ -127,6 +132,17 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	return s
 }
 
+func newSwarmProxy(target *url.URL, transport http.RoundTripper) http.Handler {
+	return &httputil.ReverseProxy{
+		Transport: transport,
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.SetURL(target)
+			request.Out.Header.Del("Authorization")
+			request.Out.Header.Del("Cookie")
+		},
+	}
+}
+
 func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -142,6 +158,10 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if host == baseHost {
+		if s.swarmProxy != nil && r.Method == http.MethodGet && r.URL.Path == "/" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			s.swarmProxy.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/v1/sites") || strings.HasPrefix(r.URL.Path, "/api/v1/comments/") {
 			defer s.lockSiteRequest(r)()
 		}
@@ -508,7 +528,7 @@ func (s *hostingHandler) view(entry site) siteView {
 		Wallet:                  entry.Wallet,
 		SocialProviders:         slices.Sorted(maps.Keys(entry.SocialAccounts)),
 		Slug:                    entry.Slug, DisplayName: entry.DisplayName, Source: entry.Source, Revision: entry.SourceRevision,
-		Status: "pending", URL: s.siteURL(entry.Slug),
+		Status: "pending", URL: s.siteURL(entry.Slug), SwarmPeerID: s.swarmPeerID,
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),
 	}

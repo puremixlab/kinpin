@@ -26,6 +26,17 @@ type kuboNode struct {
 	client      *http.Client
 }
 
+func (k *kuboNode) swarmPeerID(ctx context.Context) (string, error) {
+	var identity struct{ ID string }
+	if err := k.rpc(ctx, "id", nil, &identity); err != nil {
+		return "", err
+	}
+	if identity.ID == "" {
+		return "", fmt.Errorf("Kubo returned no peer ID")
+	}
+	return identity.ID, nil
+}
+
 func (k *kuboNode) resolve(ctx context.Context, source string) (snapshot, error) {
 	name := "/ipns/" + source
 	var ensTarget string

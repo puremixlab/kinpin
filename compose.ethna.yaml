@@ -1,5 +1,7 @@
 services:
   kubo:
+    environment:
+      KINPIN_SWARM_WEBSOCKET: "true"
     networks:
       default: {}
       proxy:
@@ -7,6 +9,7 @@ services:
   hosting:
     environment:
       KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN: ${KINPAGE_HOSTING_ENS_GATEWAY_DOMAIN:-ethna.me}
+      KINPIN_SWARM_WEBSOCKET: "true"
 
 networks:
   proxy:
