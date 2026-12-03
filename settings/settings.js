@@ -438,14 +438,14 @@ function bindComments(card, site) {
     action.className = 'secondary';
     const shouldApprove = comment.status !== 'approved';
     action.textContent = shouldApprove ? '批准公开' : '隐藏';
-    action.addEventListener('click', () => review(comment.id, shouldApprove ? 'approved' : 'hidden'));
+    action.addEventListener('click', () => review(comment, shouldApprove ? 'approved' : 'hidden'));
     row.append(title, article, text, action);
     if (comment.status === 'pending') {
       const hide = document.createElement('button');
       hide.type = 'button';
       hide.className = 'secondary';
       hide.textContent = '隐藏';
-      hide.addEventListener('click', () => review(comment.id, 'hidden'));
+      hide.addEventListener('click', () => review(comment, 'hidden'));
       row.append(hide);
     }
     return row;
@@ -476,14 +476,20 @@ function bindComments(card, site) {
     }
   }
 
-  async function review(id, status) {
+  async function review(comment, status) {
     if (busy) return;
     setBusy(true);
     try {
-      await api(endpoint + '/' + encodeURIComponent(id), { method: 'PUT', data: { status } });
+      await api(endpoint + '/' + encodeURIComponent(comment.id), {
+        method: 'PUT', data: { status, expectedStatus: comment.status },
+      });
       setBusy(false);
       await load();
     } catch (error) {
+      if (error.code === 'comment_status_changed') {
+        setBusy(false);
+        await load();
+      }
       message(feedback, error.message, true);
     } finally {
       setBusy(false);
@@ -525,6 +531,74 @@ function bindComments(card, site) {
   more.addEventListener('click', () => load(next));
   section.addEventListener('toggle', () => {
     if (section.open && checkbox.checked && !list.childElementCount) load();
+  });
+  if (site.telegramReviewAvailable) bindTelegramReview(section, endpoint + '/telegram');
+}
+
+function bindTelegramReview(section, endpoint) {
+  const panel = section.querySelector('[data-comment-telegram]');
+  const part = name => panel.querySelector('[data-telegram-' + name + ']');
+  const feedback = part('feedback');
+  const command = part('command');
+  const ids = part('ids');
+  const buttons = Array.from(panel.querySelectorAll('button'));
+  let loaded = false;
+  let busy = false;
+  panel.hidden = false;
+
+  function render(view) {
+    part('channel').textContent = view.channel ? '已绑定 · ' + (view.channel.title || '私密频道') : '尚未绑定频道。';
+    part('generate').textContent = view.channel || view.pairing ? '生成新绑定命令' : '生成绑定命令';
+    part('unbind').hidden = !view.channel && !view.pairing;
+    part('unbind').textContent = view.channel ? '解除绑定' : '取消绑定';
+    part('reviewers').hidden = !view.channel;
+    ids.value = view.channel?.reviewerIds.join('\n') ?? '';
+    part('pairing').hidden = !view.pairing;
+    command.value = view.pairing?.command ?? '';
+    if (view.pairing) {
+      const expires = new Date(view.pairing.expiresAt).toLocaleTimeString();
+      part('instruction').textContent = view.pairing.error || (view.pairing.confirm
+        ? '请在频道点击「确认绑定」，然后刷新状态。'
+        : '将 Bot 加为私密频道管理员并开启发帖权限，然后在频道发出这条命令。有效时间至 ' + expires + '。');
+    }
+    part('delivery').hidden = !view.failedDeliveries;
+    part('failed').textContent = view.failedDeliveries ? view.failedDeliveries + ' 项通知发送或更新失败。' : '';
+  }
+
+  async function update(suffix = '', options, success = '') {
+    if (busy) return;
+    busy = true;
+    for (const button of buttons) button.disabled = true;
+    message(feedback, '正在处理…');
+    try {
+      const { payload } = await api(endpoint + suffix, options);
+      render(payload);
+      loaded = true;
+      message(feedback, success);
+    } catch (error) {
+      message(feedback, error.message, true);
+    } finally {
+      busy = false;
+      for (const button of buttons) button.disabled = false;
+    }
+  }
+
+  part('generate').addEventListener('click', () => update('/pair', { method: 'POST' }));
+  part('refresh').addEventListener('click', () => update());
+  part('copy').addEventListener('click', () => copySecret(command, feedback, part('copy')));
+  part('reviewers').addEventListener('submit', event => {
+    event.preventDefault();
+    const reviewerIds = ids.value.split(/[\s,，]+/).filter(Boolean);
+    update('/reviewers', { method: 'PUT', data: { reviewerIds } }, '已保存审核人。');
+  });
+  part('retry').addEventListener('click', () => update('/retry', { method: 'POST' }, '已重新加入投递队列。'));
+  part('unbind').addEventListener('click', () => {
+    if (window.confirm('确定取消当前 Telegram 绑定？频道中的旧审核按钮将失效。')) {
+      update('', { method: 'DELETE' }, '已清除绑定。');
+    }
+  });
+  section.addEventListener('toggle', () => {
+    if (section.open && !loaded) update();
   });
 }
 

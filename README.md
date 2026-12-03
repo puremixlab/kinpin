@@ -195,6 +195,17 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 新留言进入站点设置的「待审核」列表。站主批准后，浏览器下次加载评论列表即可看到留言。站点令牌用于管理页面，嵌入代码只包含公开的站点标识和服务地址。评论随站点状态文件保存，使用同一数据卷备份。面向公网的网站应使用固定的 Kinpin HTTPS 地址。
 
+### 在 Telegram 频道审核
+
+直接运行 Kinpin 时，可以为实例配置一个专用 Bot。设置 `KINPIN_TELEGRAM_BOT_TOKEN` 和随机生成的 `KINPIN_TELEGRAM_WEBHOOK_SECRET`。回调密钥使用 16 至 256 个英文字母、数字、下划线或连字符。Kinpin 启动时为该 Bot 注册 Webhook。默认使用 Kinpin 的 HTTPS 主地址加 `/api/v1/integrations/telegram/webhook`。本地联调可用 `KINPIN_TELEGRAM_WEBHOOK_URL` 指定转发到同一路径的公网 HTTPS 地址。 [Telegram Webhook](https://core.telegram.org/bots/api#setwebhook)
+
+1. 将 Bot 加到私密频道，设为管理员并开启发帖权限。
+2. 在 Kinpin 的站点设置打开「文章评论 → Telegram 审核」，生成一次性绑定命令并发到频道。命令 15 分钟内有效。
+3. 由频道管理员点击 Bot 发出的「确认绑定」，再刷新 Kinpin 设置。确认者自动加入站点审核名单。站点管理者可以按 Telegram 数字用户 ID 修改名单。
+4. 绑定后，Bot 会推送新收到的留言。审核人可以在频道点「通过」或「隐藏」。原帖显示最新审核状态，首次审核完成后移除按钮。站点设置可重试失败的通知。
+
+评论与通知任务随站点状态文件一起保存。Kinpin 重启后会恢复未完成的任务。发送超时可能在频道产生重复帖，已登记的原帖可以操作。
+
 ## 实现参考
 
 服务通过 Kubo 的名称解析和递归固定 RPC 获取内容，再用离线 DAG 遍历检查数据块，并从本地网关实读 `index.html`。托管请求始终用已保存的 CID 路径访问 Kubo。[Kubo RPC](https://docs.ipfs.tech/reference/kubo/rpc/) · [Kubo 网关配置](https://github.com/ipfs/kubo/blob/v0.43.2/docs/config.md#gateway)

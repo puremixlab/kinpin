@@ -517,6 +517,31 @@
         <p class="message" data-comment-feedback role="status"></p>
         <ul class="comment-queue" data-comment-list></ul>
         <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
+        <section class="telegram-review" data-comment-telegram hidden>
+          <h4>Telegram 审核</h4>
+          <p class="hint" data-telegram-channel>正在读取频道设置…</p>
+          <div class="actions">
+            <button type="button" class="secondary" data-telegram-generate>生成绑定命令</button>
+            <button type="button" class="secondary" data-telegram-refresh>刷新绑定状态</button>
+            <button type="button" class="secondary" data-telegram-unbind hidden>解除绑定</button>
+          </div>
+          <div data-telegram-pairing hidden>
+            <p class="hint" data-telegram-instruction></p>
+            <label>绑定命令<input readonly type="text" data-telegram-command></label>
+            <button type="button" class="secondary" data-telegram-copy>复制命令</button>
+          </div>
+          <form data-telegram-reviewers hidden>
+            <label>审核人的 Telegram 数字用户 ID
+              <textarea rows="2" data-telegram-ids placeholder="每行一个 ID"></textarea>
+            </label>
+            <button type="submit" class="secondary">保存审核人</button>
+          </form>
+          <div class="actions" data-telegram-delivery hidden>
+            <p class="hint" data-telegram-failed></p>
+            <button type="button" class="secondary" data-telegram-retry>重试失败通知</button>
+          </div>
+          <p class="message" data-telegram-feedback role="status"></p>
+        </section>
       </details>
     </article>
   </template>

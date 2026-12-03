@@ -32,6 +32,20 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 
 投稿使用 JSON，提供 UUID 格式的 `id`、可选 `name` 和正文 `body`。昵称最多 40 个字符，正文最多 800 个字符。同一个投稿 ID 可用相同的内容安全重试。管理端的查询状态为 `pending`、`approved` 或 `hidden`，审核操作接收 `approved` 或 `hidden`。列表每页最多返回 50 条，响应包括 `comments` 数组和可选的 `before` 游标。每个站点每分钟可接收 20 条新留言，待审核队列上限为 250 条。
 
+审核请求可带 `expectedStatus`。当当前状态与预期不符且还未达到目标状态时，返回 HTTP 409，附带错误码 `comment_status_changed` 和当前 `status`。
+
+服务端配置 Telegram 后，站点响应包含 `telegramReviewAvailable`。下列接口使用现有站点授权。响应包含可选的 `channel`、可选的 `pairing` 和 `failedDeliveries`。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /api/v1/sites/{slug}/comments/telegram` | 查看频道、审核人、配对和失败通知 |
+| `POST /api/v1/sites/{slug}/comments/telegram/pair` | 生成限时绑定命令，返回在 `pairing.command` |
+| `PUT /api/v1/sites/{slug}/comments/telegram/reviewers` | 保存 `reviewerIds`，每个值为十进制字符串 |
+| `POST /api/v1/sites/{slug}/comments/telegram/retry` | 重新排队处理失败的频道发送或更新 |
+| `DELETE /api/v1/sites/{slug}/comments/telegram` | 清除绑定及待投递任务，使频道里的旧按钮失效 |
+
+Telegram 向 `POST /api/v1/integrations/telegram/webhook` 投递 `channel_post` 和 `callback_query`。入口验证 `X-Telegram-Bot-Api-Secret-Token`。 [Telegram Bot API](https://core.telegram.org/bots/api#setwebhook)
+
 ## 接口一览
 
 | 方法和路径 | 成功响应 | 功能 |

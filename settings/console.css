@@ -737,6 +737,10 @@ select option { background: #0d121f; color: var(--ink); }
 .comment-queue li button { margin: .45rem .45rem 0 0; }
 .comment-text { margin-top: .3rem; white-space: pre-wrap; color: #e2e8f0; }
 [data-comment-more] { margin-top: .62rem; }
+.telegram-review { margin-top: .95rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.telegram-review h4 { margin: 0 0 .38rem; }
+.telegram-review form, [data-telegram-pairing] { margin-top: .7rem; }
+[data-telegram-copy], .telegram-review form button { margin-top: .42rem; }
 
 @media (max-width: 61rem) {
   .overview-grid, .site-detail { grid-template-columns: minmax(0, 1fr); }
