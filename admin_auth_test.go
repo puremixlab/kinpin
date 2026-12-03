@@ -15,10 +15,7 @@ func newAdminTestHandler(t *testing.T, password, socialFile string) *hostingHand
 	t.Helper()
 	base, _ := url.Parse(socialTestOrigin)
 	gateway, _ := url.Parse("http://127.0.0.1:8080")
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestSiteStore(t, filepath.Join(t.TempDir(), "sites.sqlite"))
 	cfg := config{
 		baseURL:       base,
 		token:         socialTestAdmin,

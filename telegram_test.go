@@ -28,11 +28,8 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 		chatID    = int64(-10012345)
 		reviewer  = int64(42)
 	)
-	file := filepath.Join(t.TempDir(), "sites.json")
-	store, err := openStore(file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	file := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, file)
 	stale, _, err := store.add("example", "example.eth")
 	if err != nil {
 		t.Fatal(err)
@@ -202,10 +199,10 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	if err := store.saveSync(stale); err != nil {
 		t.Fatal(err)
 	}
-	store, err = openStore(file)
-	if err != nil {
+	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
+	store = openTestSiteStore(t, file)
 	h.store, h.telegram.store = store, store
 	job, _ := store.nextTelegramJob(time.Now())
 	if job.comment.ID != approveID {
@@ -292,10 +289,7 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 }
 
 func TestTelegramConcurrentReviewKeepsFirstDecision(t *testing.T) {
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestSiteStore(t, filepath.Join(t.TempDir(), "sites.sqlite"))
 	entry := site{Slug: "example", Comments: []comment{{ID: "comment", Status: commentPending}}, Telegram: telegramSite{
 		Binding:    &telegramBinding{ID: "binding", ChatID: -100, ReviewerIDs: []int64{10, 11}},
 		Deliveries: map[string]telegramDelivery{"comment": {MessageID: 3, Rendered: commentPending}},

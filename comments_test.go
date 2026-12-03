@@ -23,11 +23,8 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 	)
 	for _, source := range []string{"example.eth", "ipns://" + ipns} {
 		t.Run(source, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "sites.json")
-			store, err := openStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
+			file := filepath.Join(t.TempDir(), "sites.sqlite")
+			store := openTestSiteStore(t, file)
 			canonical, err := normalizeSource(source)
 			if err != nil {
 				t.Fatal(err)
@@ -116,10 +113,7 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 				}
 			}
 			request(http.MethodGet, strings.Replace(thread, "/example/", "/another-site/", 1), otherOrigin, "", "", http.StatusNotFound)
-			reopened, err := openStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
+			reopened := openTestSiteStore(t, file)
 			saved, _ := reopened.get("example")
 			if !saved.CommentsEnabled || len(saved.Comments) != 1 || saved.Comments[0].Status != commentApproved {
 				t.Fatalf("comment changes were not saved: %+v", saved.Comments)

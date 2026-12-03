@@ -28,12 +28,10 @@ func newSocialTestHandler(t *testing.T) *hostingHandler {
 	t.Helper()
 	base, _ := url.Parse(socialTestOrigin)
 	gateway, _ := url.Parse("http://127.0.0.1:8080")
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	dbFile := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, dbFile)
 	cfg := config{
-		baseURL: base, token: socialTestAdmin, gatewayURL: gateway,
+		baseURL: base, token: socialTestAdmin, gatewayURL: gateway, sqliteFile: dbFile,
 		socialProviders: map[string]oauthCredentials{
 			"github": {id: "test-github-id", secret: "test-github-secret"},
 			"google": {id: "test-google-id", secret: "test-google-secret"},
@@ -253,10 +251,7 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 	logout := socialTestRequest{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: cookie, ref: ref, status: http.StatusNoContent}
 	socialRequest(t, h, logout)
 	socialRequest(t, h, socialTestRequest{path: "/api/v1/sites/new-site", cookie: cookie, status: http.StatusUnauthorized})
-	reopened, err := openStore(h.store.file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestSiteStore(t, h.cfg.sqliteFile)
 	site, ok := reopened.get("new-site")
 	if !ok || site.SocialAccounts["github"] == "" {
 		t.Fatal("social ownership did not survive reopening the store")

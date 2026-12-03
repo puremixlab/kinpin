@@ -57,11 +57,8 @@ func TestHostingKeepsVerifiedSiteAcrossFailedUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stateFile := filepath.Join(t.TempDir(), "sites.json")
-	store, err := openStore(stateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	stateFile := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, stateFile)
 	node := &testNode{candidate: first}
 	tracker := newTracker(store, node, time.Minute, time.Second)
 	baseURL, _ := url.Parse(origin)
@@ -138,10 +135,7 @@ func TestHostingKeepsVerifiedSiteAcrossFailedUpdates(t *testing.T) {
 	syncNow()
 	view("degraded", second, 2)
 
-	reopened, err := openStore(stateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestSiteStore(t, stateFile)
 	handler = newHandler(cfg, reopened, newTracker(reopened, node, time.Minute, time.Second), transport)
 	view("degraded", second, 2)
 	assertVersion(ready.URL, second, "no-store")
@@ -149,10 +143,7 @@ func TestHostingKeepsVerifiedSiteAcrossFailedUpdates(t *testing.T) {
 }
 
 func TestPublicHostSuffixUsesAnIndependentDNSName(t *testing.T) {
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestSiteStore(t, filepath.Join(t.TempDir(), "sites.sqlite"))
 	const slug = "example"
 	const origin = "https://pin.ethna.me"
 	const token = "an-administrator-testing-token-32"
@@ -207,11 +198,8 @@ func TestScopedGatewaySettingUsesVerifiedSnapshotWhileIPNSIsUnavailable(t *testi
 		target = "/ipns/k51qzi5uqu5dibskauhaqkm0kc5esm5p4v5nu7xvy9zfjnybyqydc73qi5g16w"
 	)
 	key := "kp_" + base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))
-	stateFile := filepath.Join(t.TempDir(), "sites.json")
-	store, err := openStore(stateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	stateFile := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, stateFile)
 	version, err := snapshotFromPath("/ipfs/QmT5NvUtoM5nWFfrQdVrFtvGfKFmG7AHE8P34isapyhCxX")
 	if err != nil {
 		t.Fatal(err)
@@ -267,10 +255,7 @@ func TestScopedGatewaySettingUsesVerifiedSnapshotWhileIPNSIsUnavailable(t *testi
 	do(http.MethodGet, public, "", "", http.StatusMisdirectedRequest)
 
 	tracker.check(context.Background(), stale)
-	reopened, err := openStore(stateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestSiteStore(t, stateFile)
 	data, err := os.ReadFile(stateFile)
 	if err != nil || strings.Contains(string(data), key) {
 		t.Fatalf("persisted token must be hashed: %v", err)

@@ -25,6 +25,7 @@ type config struct {
 	adminUsername    string
 	adminPassword    string
 	stateFile        string
+	sqliteFile       string
 	socialFile       string
 	rpcURL           *url.URL
 	gatewayURL       *url.URL
@@ -37,6 +38,15 @@ type config struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "export-sites" {
+		if len(os.Args) != 4 {
+			log.Fatal("usage: kinpage-hosting export-sites DATABASE OUTPUT.json")
+		}
+		if err := exportSites(os.Args[2], os.Args[3]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	cfg, err := readConfig()
 	if err == nil {
 		err = run(cfg)
@@ -47,10 +57,14 @@ func main() {
 }
 
 func run(cfg config) error {
-	store, err := openStore(cfg.stateFile)
+	if err := os.MkdirAll(filepath.Dir(cfg.stateFile), 0o700); err != nil {
+		return err
+	}
+	store, err := openStore(cfg.sqliteFile, cfg.stateFile)
 	if err != nil {
 		return err
 	}
+	defer store.Close()
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ResponseHeaderTimeout = 30 * time.Second
@@ -126,6 +140,11 @@ func readConfig() (config, error) {
 		return config{}, errors.New("KINPIN_ADMIN_USERNAME must be 1 to 64 characters")
 	}
 	cfg.socialFile = filepath.Join(filepath.Dir(cfg.stateFile), "social.json")
+	brandingFile := filepath.Join(filepath.Dir(cfg.stateFile), "branding.json")
+	cfg.sqliteFile = getenv("KINPIN_SQLITE_FILE", strings.TrimSuffix(cfg.stateFile, ".json")+".sqlite")
+	if err := checkSiteDBPath(cfg.sqliteFile, cfg.socialFile, brandingFile); err != nil {
+		return config{}, err
+	}
 	if len(cfg.token) < 32 || strings.IndexAny(cfg.token, " \t\r\n") >= 0 {
 		return config{}, errors.New("KINPAGE_HOSTING_TOKEN must have at least 32 characters and no whitespace")
 	}
@@ -199,7 +218,7 @@ func readConfig() (config, error) {
 	if err != nil {
 		return config{}, err
 	}
-	cfg.brand, err = openBrandState(filepath.Join(filepath.Dir(cfg.stateFile), "branding.json"), cfg.ensGatewayDomain, brandDefaults)
+	cfg.brand, err = openBrandState(brandingFile, cfg.ensGatewayDomain, brandDefaults)
 	if err != nil {
 		return config{}, fmt.Errorf("read branding: %w", err)
 	}

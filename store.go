@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,29 +26,12 @@ var (
 
 type siteStore struct {
 	mu    sync.RWMutex
-	file  string
+	db    *sql.DB
 	sites map[string]site
 }
 
-func openStore(file string) (*siteStore, error) {
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return nil, err
-	}
-	store := &siteStore{file: file, sites: map[string]site{}}
-	data, err := os.ReadFile(file)
-	if errors.Is(err, os.ErrNotExist) {
-		return store, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(data, &store.sites); err != nil {
-		return nil, fmt.Errorf("read site state: %w", err)
-	}
-	if store.sites == nil {
-		return nil, errors.New("site state file is not an object")
-	}
-	return store, nil
+func (s *siteStore) Close() error {
+	return s.db.Close()
 }
 
 func copySite(s site) site {
@@ -115,7 +99,7 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID,
 	if access.social.provider != "" {
 		entry.SocialAccounts = map[string]string{access.social.provider: access.social.hash}
 	}
-	// A single state replacement creates the site and consumes its activation code.
+	// The new site and its activation ID are stored in one write.
 	return entry, true, s.saveLocked(entry)
 }
 
@@ -254,12 +238,19 @@ func (s *siteStore) setToken(slug, hash string) error {
 }
 
 func (s *siteStore) saveLocked(entry site) error {
-	next := maps.Clone(s.sites)
-	next[entry.Slug] = copySite(entry)
-	if err := writeStateFile(s.file, next); err != nil {
-		return err
+	payload, err := json.Marshal(entry)
+	if err != nil {
+		return fmt.Errorf("encode site %q: %w", entry.Slug, err)
 	}
-	s.sites = next
+	// The entire site is one row so comments and their delivery tasks commit together.
+	_, err = s.db.Exec(`
+		INSERT INTO sites (slug, payload) VALUES (?, ?)
+		ON CONFLICT (slug) DO UPDATE SET payload = excluded.payload
+	`, entry.Slug, string(payload))
+	if err != nil {
+		return fmt.Errorf("save site %q in SQLite: %w", entry.Slug, err)
+	}
+	s.sites[entry.Slug] = copySite(entry)
 	return nil
 }
 

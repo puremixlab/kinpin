@@ -23,10 +23,7 @@ func TestBrandSettingsRequireAdminAndPersist(t *testing.T) {
 	base, _ := url.Parse(origin)
 	gateway, _ := url.Parse("http://127.0.0.1:8080")
 	dir := t.TempDir()
-	sites, err := openStore(filepath.Join(dir, "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sites := openTestSiteStore(t, filepath.Join(dir, "sites.sqlite"))
 	if _, _, err := sites.add("sample", "example.eth"); err != nil {
 		t.Fatal(err)
 	}

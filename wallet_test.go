@@ -21,10 +21,7 @@ func TestWalletSignInPreventsReplayAndScopesTheSite(t *testing.T) {
 	const adminKey = "an-administrator-testing-token-32"
 	baseURL, _ := url.Parse(origin)
 	gateway, _ := url.Parse("http://127.0.0.1:8080")
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestSiteStore(t, filepath.Join(t.TempDir(), "sites.sqlite"))
 	cfg := config{baseURL: baseURL, token: adminKey, gatewayURL: gateway}
 	tr := newTracker(store, &testNode{}, time.Minute, time.Second)
 	handler := newHandler(cfg, store, tr, nil)

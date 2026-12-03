@@ -20,11 +20,8 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	const api = origin + "/api/v1/sites"
 	const address = "0x0000000000000000000000000000000000004321"
 	key := "kp_" + base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
-	statePath := filepath.Join(t.TempDir(), "sites.json")
-	store, err := openStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	statePath := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, statePath)
 	baseURL, _ := url.Parse(origin)
 	gatewayURL, _ := url.Parse("http://127.0.0.1:8080")
 	cfg := config{baseURL: baseURL, ensGatewayDomain: "ethna.me", publicHostSuffix: "--pin.ethna.me", token: admin, gatewayURL: gatewayURL}
@@ -74,10 +71,7 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 		t.Fatalf("unexpected initial site response: %s", created.Body)
 	}
 
-	reopened, err := openStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestSiteStore(t, statePath)
 	handler = makeHandler(reopened)
 	do(http.MethodPost, api, walletAuth, registration, http.StatusOK)
 	do(http.MethodPost, api, walletAuth, strings.Replace(registration, `"customer"`, `"another"`, 1), http.StatusConflict)
@@ -107,10 +101,7 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 }
 
 func TestActivationCannotCreateTwoSitesConcurrently(t *testing.T) {
-	store, err := openStore(filepath.Join(t.TempDir(), "sites.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestSiteStore(t, filepath.Join(t.TempDir(), "sites.sqlite"))
 	results := make(chan error, 2)
 	start := make(chan struct{})
 	for _, slug := range []string{"first-site", "second-site"} {
