@@ -32,6 +32,11 @@ type siteStore struct {
 	sites map[string]site
 }
 
+type storedSiteToken struct {
+	hash       string
+	ciphertext string
+}
+
 type siteSettingsUpdate struct {
 	DisplayName    *string `json:"displayName"`
 	Source         *string `json:"source"`
@@ -82,13 +87,19 @@ func (s *siteStore) add(slug, source string) (site, bool, error) {
 	return entry, true, s.saveLocked(entry)
 }
 
-func (s *siteStore) redeem(slug, source string, access siteAccess, activationID, tokenHash string) (site, bool, error) {
+func (s *siteStore) redeem(slug, source string, access siteAccess, activationID string, token storedSiteToken) (site, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, entry := range s.sites {
 		if entry.ActivationID == activationID {
 			if entry.Slug == slug && entry.Source == source && access.canView(entry) &&
-				subtle.ConstantTimeCompare([]byte(entry.TokenHash), []byte(tokenHash)) == 1 {
+				subtle.ConstantTimeCompare([]byte(entry.TokenHash), []byte(token.hash)) == 1 {
+				if entry.TokenCiphertext == "" && token.ciphertext != "" {
+					entry.TokenCiphertext = token.ciphertext
+					if err := s.saveLocked(entry); err != nil {
+						return site{}, false, err
+					}
+				}
 				return copySite(entry), false, nil
 			}
 			return site{}, false, errCodeUsed
@@ -104,11 +115,12 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID,
 	if _, exists := s.sites[slug]; exists {
 		return site{}, false, errSlugTaken
 	}
-	if s.slugForTokenLocked(tokenHash) != "" {
+	if s.slugForTokenLocked(token.hash) != "" {
 		return site{}, false, errTokenUsed
 	}
 	entry := site{
-		Slug: slug, Source: source, Wallet: access.wallet, ActivationID: activationID, TokenHash: tokenHash,
+		Slug: slug, Source: source, Wallet: access.wallet, ActivationID: activationID,
+		TokenHash: token.hash, TokenCiphertext: token.ciphertext,
 		SourceRevision: rand.Text(), Snapshots: []snapshot{},
 	}
 	if access.social.provider != "" {
@@ -275,10 +287,11 @@ func (s *siteStore) deleteSite(slug string) error {
 	return nil
 }
 
-func (s *siteStore) slugForToken(hash string) string {
+func (s *siteStore) siteForToken(hash string) (slug string, needsCiphertext bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.slugForTokenLocked(hash)
+	slug = s.slugForTokenLocked(hash)
+	return slug, slug != "" && s.sites[slug].TokenCiphertext == ""
 }
 
 func (s *siteStore) slugForTokenLocked(hash string) string {
@@ -290,21 +303,45 @@ func (s *siteStore) slugForTokenLocked(hash string) string {
 	return ""
 }
 
-func (s *siteStore) setToken(slug, hash string) error {
+func (s *siteStore) setToken(slug string, token storedSiteToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.sites[slug]
 	if !ok {
 		return errSiteMissing
 	}
-	if entry.TokenHash == hash {
-		return nil
-	}
-	if hash != "" && s.slugForTokenLocked(hash) != "" {
+	if entry.TokenHash != token.hash && token.hash != "" && s.slugForTokenLocked(token.hash) != "" {
 		return errTokenUsed
 	}
-	entry.TokenHash = hash
+	if entry.TokenHash == token.hash && (entry.TokenCiphertext != "" || token.ciphertext == "") {
+		return nil
+	}
+	entry.TokenHash = token.hash
+	entry.TokenCiphertext = token.ciphertext
 	return s.saveLocked(entry)
+}
+
+func (s *siteStore) saveLegacyToken(slug string, token storedSiteToken) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	// Authentication may race with a token change on the same site.
+	if !ok || entry.TokenHash != token.hash || entry.TokenCiphertext != "" {
+		return nil
+	}
+	entry.TokenCiphertext = token.ciphertext
+	return s.saveLocked(entry)
+}
+
+func (s *siteStore) hasSavedSiteTokens() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, entry := range s.sites {
+		if entry.TokenCiphertext != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *siteStore) saveLocked(entry site) error {

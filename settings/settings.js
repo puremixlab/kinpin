@@ -60,7 +60,6 @@ const switchPage = byId('switch-page');
 const activate = byId('activate');
 const activationCode = byId('activation-code');
 const activationMessage = byId('activation-message');
-const issuedSiteToken = byId('issued-site-token');
 const operator = byId('operator');
 const issueCode = byId('issue-code');
 const issueResult = byId('issue-result');
@@ -78,7 +77,6 @@ let adminRef = '';
 let adminConfigured = true;
 let enabledSocial = new Set();
 let activationAttempt;
-let issuedTokenSlug = '';
 let walletAddress = '';
 let siteEntries = [];
 let sessionIsAdmin = false;
@@ -207,7 +205,7 @@ function consolePage() {
   }
 }
 
-function showPage(focus = false) {
+function showPage(focus = false, initialToken = '') {
   const destination = consolePage();
   const registration = destination === 'activate';
   const adminPage = destination === 'admin';
@@ -293,12 +291,11 @@ function showPage(focus = false) {
     brandEditor.load();
     socialEditor.load();
   }
-  byId('activation-result').hidden = !site || site.slug !== issuedTokenSlug || !issuedSiteToken.value;
-
   sites.replaceChildren();
   if (site) {
     const card = renderSite(site, {
-      api, message, getWalletSession, canDisconnectSocial: !socialProvider,
+      api, message, getWalletSession, copySecret, canDisconnectSocial: !socialProvider,
+      canViewToken: hasAccount(), initialToken,
       onUpdate(entry) {
         onSiteUpdate(entry);
         showCommentEmbed(card, entry);
@@ -324,19 +321,15 @@ function onSiteUpdate(site) {
 
 function onSiteDelete(slug) {
   siteEntries = siteEntries.filter(entry => entry.slug !== slug);
-  if (issuedTokenSlug === slug) {
-    issuedTokenSlug = '';
-    issuedSiteToken.value = '';
-  }
   history.replaceState(null, '', '/console/sites');
   showPage(true);
   message(workspaceMessage, '站点已删除。');
 }
 
-function enterSettings(entries, isAdmin) {
+function enterSettings(entries, isAdmin, initialToken = '') {
   siteEntries = entries;
   sessionIsAdmin = isAdmin;
-  showPage(true);
+  showPage(true, initialToken);
 }
 
 byId('site-filter').addEventListener('input', () => renderDirectory(siteEntries));
@@ -739,13 +732,9 @@ activate.addEventListener('submit', async event => {
     activate.reset();
     byId('site-filter').value = '';
     byId('site-status-filter').value = '';
-    if (!adminRegistration) {
-      issuedSiteToken.value = data.token;
-      issuedTokenSlug = site.slug;
-    }
     history.replaceState(null, '', siteHref(site.slug));
-    enterSettings([...siteEntries.filter(entry => entry.slug !== site.slug), site], adminRegistration);
-    if (!adminRegistration) issuedSiteToken.focus();
+    enterSettings([...siteEntries.filter(entry => entry.slug !== site.slug), site], adminRegistration, data.token);
+    if (!adminRegistration) sites.querySelector('[data-site-token-value]')?.focus();
     message(activationMessage, '');
   } catch (error) {
     const messages = {
@@ -813,15 +802,12 @@ issueCode.addEventListener('click', async () => {
   }
 });
 
-document.getElementById('copy-site-token').addEventListener('click', event => {
-  copySecret(issuedSiteToken, document.getElementById('token-message'), event.currentTarget);
-});
 document.getElementById('copy-activation-code').addEventListener('click', event => {
   copySecret(issuedActivationCode, issueMessage, event.currentTarget);
 });
 
 function clearSession() {
-  token = walletAddress = issuedTokenSlug = socialProvider = socialRef = adminUser = adminRef = '';
+  token = walletAddress = socialProvider = socialRef = adminUser = adminRef = '';
   sessionIsAdmin = false;
   siteEntries = [];
   activationAttempt = undefined;
@@ -834,7 +820,7 @@ function clearSession() {
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';
-  issuedSiteToken.value = issuedActivationCode.value = '';
+  issuedActivationCode.value = '';
   issueResult.hidden = true;
   for (const feedback of [walletMessage, adminLoginMessage, activationMessage, siteListMessage, issueMessage, socialMessage, claimMessage, sessionMessage]) {
     message(feedback, '');

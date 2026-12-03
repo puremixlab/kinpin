@@ -13,6 +13,11 @@ const settingsErrors = {
   gateway_in_use: '该 ENS 名称已在另一个站点启用公共网关。',
   gateway_unavailable: '公共网关仅支持可用的单级 ENS 名称。',
 };
+const siteTokenErrors = {
+  site_token_not_configured: '该站点尚未配置令牌。',
+  site_token_not_saved: '旧令牌尚未保存。用当前令牌在 Kinpage 查询一次站点状态，再回来查看。',
+  site_token_unavailable: '暂时无法读取站点令牌，请稍后再试。',
+};
 
 export function showStatus(element, status) {
   element.dataset.state = status;
@@ -54,11 +59,50 @@ function readiness(site) {
   return ['等待首次核验', '正在解析发布来源并核验整站内容。'];
 }
 
-export function renderSite(site, { api, message, getWalletSession, onUpdate, onDelete, canDisconnectSocial }) {
+function setupSiteToken(panel, endpoint, { api, message, copySecret }, initialToken = '') {
+  const toggle = panel.querySelector('[data-site-token-toggle]');
+  const row = panel.querySelector('[data-site-token-row]');
+  const field = panel.querySelector('[data-site-token-value]');
+  const copy = panel.querySelector('[data-site-token-copy]');
+  const feedback = panel.querySelector('[data-site-token-feedback]');
+
+  function show(value) {
+    field.value = value;
+    row.hidden = !value;
+    toggle.textContent = value ? '隐藏令牌' : '查看令牌';
+    toggle.setAttribute('aria-expanded', String(Boolean(value)));
+    message(feedback, '');
+  }
+
+  toggle.addEventListener('click', async () => {
+    if (field.value) {
+      show('');
+      return;
+    }
+    toggle.disabled = true;
+    message(feedback, '正在读取令牌…');
+    try {
+      const { payload } = await api(endpoint + '/access');
+      if (panel.isConnected) show(payload.token);
+    } catch (error) {
+      if (panel.isConnected) message(feedback, siteTokenErrors[error.code] ?? error.message, true);
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+  copy.addEventListener('click', () => copySecret(field, feedback, copy));
+  show(initialToken);
+  panel.hidden = false;
+}
+
+export function renderSite(site, {
+  api, message, getWalletSession, copySecret, onUpdate, onDelete, canDisconnectSocial, canViewToken, initialToken,
+}) {
   const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
   const snapshotTemplate = document.getElementById('snapshot-template');
   const part = name => card.querySelector(`[data-${name}]`);
   const endpoint = '/api/v1/sites/' + encodeURIComponent(site.slug);
+  if (canViewToken) setupSiteToken(part('site-token-panel'), endpoint, { api, message, copySecret }, initialToken);
   const sync = part('sync');
   const syncFeedback = part('sync-feedback');
   const form = part('settings');

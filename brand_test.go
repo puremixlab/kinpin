@@ -28,7 +28,7 @@ func TestBrandSettingsRequireAdminAndPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash, _ := customerTokenHash(siteKey)
-	if err := sites.setToken("sample", hash); err != nil {
+	if err := sites.setToken("sample", storedSiteToken{hash: hash}); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(dir, "branding.json")

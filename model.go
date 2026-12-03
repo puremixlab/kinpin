@@ -47,6 +47,7 @@ type site struct {
 	ActiveENSTarget string            `json:"activeEnsTarget,omitempty"`
 	GatewayEnabled  bool              `json:"gatewayEnabled,omitempty"`
 	TokenHash       string            `json:"tokenHash,omitempty"`
+	TokenCiphertext string            `json:"tokenCiphertext,omitempty"`
 	ActivationID    string            `json:"activationId,omitempty"`
 	Wallet          string            `json:"wallet,omitempty"`
 	SocialAccounts  map[string]string `json:"socialAccounts,omitempty"`

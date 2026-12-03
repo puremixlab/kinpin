@@ -122,12 +122,17 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 	const existingToken = "kp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	const secondToken = "kp_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
 	h := newSocialTestHandler(t)
+	vault, err := openSecretVault(h.cfg.sqliteFile+".site-token.key", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cfg.siteTokenVault = vault
 	old, _, err := h.store.add("previous", "previous.eth")
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash, _ := customerTokenHash(existingToken)
-	if err := h.store.setToken("previous", hash); err != nil {
+	if err := h.store.setToken("previous", storedSiteToken{hash: hash}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -212,6 +217,10 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 	claim.ref, claim.status = ref, http.StatusOK
 	socialRequest(t, h, claim)
 	socialRequest(t, h, claim)
+	socialRequest(t, h, socialTestRequest{path: "/api/v1/sites/previous/access", cookie: cookie, status: http.StatusUnauthorized})
+	assertRevealedSiteToken(t, socialRequest(t, h, socialTestRequest{
+		path: "/api/v1/sites/previous/access", cookie: cookie, ref: ref, status: http.StatusOK,
+	}), existingToken)
 	if err := h.store.saveSync(old); err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +245,9 @@ func TestGitHubSocialLoginScopesSitesAndRevokesSessions(t *testing.T) {
 
 	githubID = 72
 	other, otherRef := login("/console/sites?site=previous", "/console/sites?site=previous")
+	socialRequest(t, h, socialTestRequest{
+		path: "/api/v1/sites/previous/access", cookie: other, ref: otherRef, status: http.StatusNotFound,
+	})
 	claim.cookie, claim.ref, claim.status = other, otherRef, http.StatusConflict
 	socialRequest(t, h, claim)
 	socialRequest(t, h, socialTestRequest{path: "/api/v1/sites/new-site", cookie: other, ref: otherRef, status: http.StatusNotFound})

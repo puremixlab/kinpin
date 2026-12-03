@@ -38,7 +38,7 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 			}
 			ownerToken := "kp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 			hash, _ := customerTokenHash(ownerToken)
-			if err := store.setToken("example", hash); err != nil {
+			if err := store.setToken("example", storedSiteToken{hash: hash}); err != nil {
 				t.Fatal(err)
 			}
 			base, err := url.Parse("https://hosting.example")

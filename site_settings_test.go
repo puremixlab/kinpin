@@ -61,7 +61,7 @@ func TestSiteInformationUpdateKeepsHistoryAndIgnoresStaleChecks(t *testing.T) {
 		if _, _, err := store.add(item.slug, item.source); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.setToken(item.slug, item.hash); err != nil {
+		if err := store.setToken(item.slug, storedSiteToken{hash: item.hash}); err != nil {
 			t.Fatal(err)
 		}
 		requestSiteSettings(t, handler, http.MethodPut, siteSettingsOrigin+"/api/v1/sites/"+item.slug+"/settings",
@@ -134,7 +134,7 @@ func TestDeletingSiteProtectsOtherAccountsAndKeepsActivationSingleUse(t *testing
 		t.Fatal("invalid test token")
 	}
 	siteOwner := siteAccess{wallet: wallet}
-	old, _, err := store.redeem(slug, "writer.eth", siteOwner, activationID, tokenHash)
+	old, _, err := store.redeem(slug, "writer.eth", siteOwner, activationID, storedSiteToken{hash: tokenHash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestDeletingSiteProtectsOtherAccountsAndKeepsActivationSingleUse(t *testing
 	if _, ok := store.get(slug); ok {
 		t.Fatal("deleted site reappeared after reopening SQLite")
 	}
-	if _, _, err := store.redeem("corrected", "writer.eth", siteOwner, activationID, tokenHash); !errors.Is(err, errCodeUsed) {
+	if _, _, err := store.redeem("corrected", "writer.eth", siteOwner, activationID, storedSiteToken{hash: tokenHash}); !errors.Is(err, errCodeUsed) {
 		t.Fatalf("deleting a site allowed its used activation code to be reused: %v", err)
 	}
 	if _, created, err := store.add(slug, "writer.eth"); err != nil || !created {

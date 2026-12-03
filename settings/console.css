@@ -485,11 +485,10 @@ select option { background: #0d121f; color: var(--ink); }
 .secret-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .55rem; }
 
 .token-panel {
-  margin-bottom: 1.05rem;
   border-color: color-mix(in srgb, var(--brand) 35%, transparent);
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 12%, #0d121f) 0%, #0d121f 100%);
 }
-.token-panel label, .operator-card label { margin-top: .72rem; }
+.operator-card label { margin-top: .72rem; }
 .token-panel input { background: #080c16; }
 
 .workspace-message:not(:empty) { margin: 0 0 .78rem; }
@@ -652,7 +651,7 @@ select option { background: #0d121f; color: var(--ink); }
   gap: 1.1rem;
   align-items: start;
 }
-.site-overview, .comment-settings { grid-column: 1 / -1; }
+.site-overview, .comment-settings, .token-panel { grid-column: 1 / -1; }
 .site-detail .snapshot-list > li { grid-template-columns: minmax(0, 1fr) auto; }
 .site-detail .snapshot-list time { grid-column: 1; grid-row: 2; }
 
