@@ -36,6 +36,7 @@ type snapshot struct {
 type site struct {
 	CommentsEnabled bool              `json:"commentsEnabled,omitempty"`
 	Comments        []comment         `json:"comments,omitempty"`
+	Telegram        telegramSite      `json:"telegram,omitzero"`
 	Slug            string            `json:"slug"`
 	Source          string            `json:"source"`
 	ActiveID        string            `json:"activeId,omitempty"`

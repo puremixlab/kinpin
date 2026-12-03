@@ -39,7 +39,7 @@ func newSocialTestHandler(t *testing.T) *hostingHandler {
 			"google": {id: "test-google-id", secret: "test-google-secret"},
 		},
 	}
-	return newHandler(cfg, store, newTracker(store, &testNode{}, time.Minute, time.Second), nil).(*hostingHandler)
+	return newHandler(cfg, store, newTracker(store, &testNode{}, time.Minute, time.Second), nil)
 }
 
 type socialTestRequest struct {

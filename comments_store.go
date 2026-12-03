@@ -16,6 +16,7 @@ const (
 var (
 	errCommentMissing  = errors.New("comment not found")
 	errCommentConflict = errors.New("submission ID already belongs to another comment")
+	errCommentChanged  = errors.New("comment status has changed")
 	errCommentsBusy    = errors.New("comment intake is temporarily full")
 )
 
@@ -47,20 +48,20 @@ func (s *siteStore) setCommentsEnabled(slug string, enabled bool) (site, error) 
 	return copySite(entry), s.saveLocked(entry)
 }
 
-func (s *siteStore) addComment(slug string, incoming comment) error {
+func (s *siteStore) addComment(slug string, incoming comment, notify bool) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.sites[slug]
 	if !ok || !entry.CommentsEnabled {
-		return errSiteMissing
+		return false, errSiteMissing
 	}
 	pending, recent := 0, 0
 	for _, saved := range entry.Comments {
 		if saved.ID == incoming.ID {
 			if saved.ArticleID == incoming.ArticleID && saved.Name == incoming.Name && saved.Body == incoming.Body {
-				return nil
+				return false, nil
 			}
-			return errCommentConflict
+			return false, errCommentConflict
 		}
 		if saved.Status == commentPending {
 			pending++
@@ -70,29 +71,45 @@ func (s *siteStore) addComment(slug string, incoming comment) error {
 		}
 	}
 	if pending >= 250 || recent >= 20 {
-		return errCommentsBusy
+		return false, errCommentsBusy
 	}
 	entry.Comments = append(slices.Clone(entry.Comments), incoming)
-	return s.saveLocked(entry)
+	queued := notify && entry.Telegram.Binding != nil
+	if queued {
+		entry.Telegram.putDelivery(incoming.ID, telegramDelivery{})
+	}
+	return queued, s.saveLocked(entry)
 }
 
-func (s *siteStore) setCommentStatus(slug, id, status string) error {
+func (s *siteStore) setCommentStatus(slug, id, status, expected string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.sites[slug]
 	if !ok {
-		return errSiteMissing
+		return "", errSiteMissing
 	}
 	index := slices.IndexFunc(entry.Comments, func(c comment) bool { return c.ID == id })
 	if index < 0 {
-		return errCommentMissing
+		return "", errCommentMissing
 	}
-	if entry.Comments[index].Status == status {
-		return nil
+	return s.changeCommentStatusLocked(entry, index, status, expected)
+}
+
+func (s *siteStore) changeCommentStatusLocked(entry site, index int, status, expected string) (string, error) {
+	current := entry.Comments[index]
+	if current.Status == status {
+		return current.Status, nil
+	}
+	if expected != "" && current.Status != expected {
+		return current.Status, errCommentChanged
+	}
+	if delivery, ok := entry.Telegram.Deliveries[current.ID]; ok {
+		delivery.resetRetry()
+		entry.Telegram.putDelivery(current.ID, delivery)
 	}
 	entry.Comments = slices.Clone(entry.Comments)
 	entry.Comments[index].Status = status
-	return s.saveLocked(entry)
+	return status, s.saveLocked(entry)
 }
 
 func listComments(entry site, article, status, before string) commentPage {

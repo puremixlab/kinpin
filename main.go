@@ -33,6 +33,7 @@ type config struct {
 	syncTimeout      time.Duration
 	socialProviders  map[string]oauthCredentials
 	brand            *brandState
+	telegram         *telegramConfig
 }
 
 func main() {
@@ -66,8 +67,9 @@ func run(cfg config) error {
 		}},
 	}
 	tracker := newTracker(store, node, cfg.interval, cfg.syncTimeout)
+	handler := newHandler(cfg, store, tracker, transport)
 	server := &http.Server{
-		Addr: cfg.listen, Handler: newHandler(cfg, store, tracker, transport),
+		Addr: cfg.listen, Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 * 1024,
 	}
@@ -79,6 +81,13 @@ func run(cfg config) error {
 		defer close(trackerDone)
 		tracker.run(ctx)
 	}()
+	telegramDone := make(chan struct{})
+	go func() {
+		defer close(telegramDone)
+		if handler.telegram != nil {
+			handler.telegram.run(ctx)
+		}
+	}()
 	serverDone := make(chan error, 1)
 	go func() {
 		log.Printf("Kinpage Hosting listening on %s for %s", cfg.listen, cfg.baseURL.Host)
@@ -89,6 +98,7 @@ func run(cfg config) error {
 	case err := <-serverDone:
 		cancel()
 		<-trackerDone
+		<-telegramDone
 		return err
 	case <-ctx.Done():
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -98,6 +108,7 @@ func run(cfg config) error {
 			_ = server.Close()
 		}
 		<-trackerDone
+		<-telegramDone
 		return err
 	}
 }
@@ -133,6 +144,10 @@ func readConfig() (config, error) {
 		if label != strings.ToLower(label) || !labelPattern.MatchString(label) {
 			return config{}, errors.New("KINPAGE_HOSTING_BASE_URL must use a lowercase DNS host")
 		}
+	}
+	cfg.telegram, err = readTelegramConfig(cfg.baseURL)
+	if err != nil {
+		return config{}, err
 	}
 	cfg.socialProviders, err = readSocialConfig(cfg.baseURL)
 	if err != nil {

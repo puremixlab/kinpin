@@ -27,7 +27,7 @@ func newAdminTestHandler(t *testing.T, password, socialFile string) *hostingHand
 		socialFile:    socialFile,
 		gatewayURL:    gateway,
 	}
-	return newHandler(cfg, store, newTracker(store, &testNode{}, time.Minute, time.Second), nil).(*hostingHandler)
+	return newHandler(cfg, store, newTracker(store, &testNode{}, time.Minute, time.Second), nil)
 }
 
 func TestAdminAccountLoginThrottleSessionAndLogout(t *testing.T) {

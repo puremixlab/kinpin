@@ -28,6 +28,7 @@ type hostingHandler struct {
 	social         *socialAuth
 	adminAuth      *adminAuth
 	brand          *brandState
+	telegram       *telegramReview
 }
 
 type snapshotView struct {
@@ -36,19 +37,20 @@ type snapshotView struct {
 }
 
 type siteView struct {
-	CommentsEnabled bool           `json:"commentsEnabled,omitempty"`
-	Slug            string         `json:"slug"`
-	Source          string         `json:"source"`
-	Wallet          string         `json:"wallet,omitempty"`
-	SocialProviders []string       `json:"socialProviders,omitempty"`
-	Status          string         `json:"status"`
-	URL             string         `json:"url"`
-	Gateway         *gatewayView   `json:"gateway,omitempty"`
-	LastChecked     *time.Time     `json:"lastChecked,omitempty"`
-	Observed        string         `json:"observed,omitempty"`
-	LastError       string         `json:"lastError,omitempty"`
-	Current         *snapshotView  `json:"current,omitempty"`
-	Snapshots       []snapshotView `json:"snapshots"`
+	CommentsEnabled         bool           `json:"commentsEnabled,omitempty"`
+	TelegramReviewAvailable bool           `json:"telegramReviewAvailable,omitempty"`
+	Slug                    string         `json:"slug"`
+	Source                  string         `json:"source"`
+	Wallet                  string         `json:"wallet,omitempty"`
+	SocialProviders         []string       `json:"socialProviders,omitempty"`
+	Status                  string         `json:"status"`
+	URL                     string         `json:"url"`
+	Gateway                 *gatewayView   `json:"gateway,omitempty"`
+	LastChecked             *time.Time     `json:"lastChecked,omitempty"`
+	Observed                string         `json:"observed,omitempty"`
+	LastError               string         `json:"lastError,omitempty"`
+	Current                 *snapshotView  `json:"current,omitempty"`
+	Snapshots               []snapshotView `json:"snapshots"`
 }
 
 type gatewayView struct {
@@ -78,7 +80,7 @@ func (a siteAccess) canView(entry site) bool {
 
 type siteAccessKey struct{}
 
-func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.RoundTripper) http.Handler {
+func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.RoundTripper) *hostingHandler {
 	brand := cfg.brand
 	if brand == nil {
 		brand, _ = openBrandState("", cfg.ensGatewayDomain, branding{})
@@ -90,6 +92,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 		social:       newSocialAuth(cfg),
 		adminAuth:    newAdminAuth(cfg),
 		brand:        brand,
+		telegram:     newTelegramReview(cfg.telegram, store),
 	}
 	s.admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -107,6 +110,9 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.registerSettingsPage()
 	s.registerBrand()
 	s.registerComments()
+	if s.telegram != nil {
+		s.registerTelegramSettings()
+	}
 	s.registerSocial()
 	s.registerAdminAuth()
 	return s
@@ -121,6 +127,10 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	baseHost := s.cfg.baseURL.Hostname()
+	if s.telegram != nil && r.URL.Path == telegramWebhookPath && strings.EqualFold(host, s.telegram.cfg.webhook.Hostname()) {
+		s.telegram.serveWebhook(w, r)
+		return
+	}
 	if host == baseHost {
 		if publicCommentPath(r.URL.Path) {
 			s.commentsPublic.ServeHTTP(w, r)
@@ -427,10 +437,11 @@ func readObject(w http.ResponseWriter, r *http.Request, out any) bool {
 
 func (s *hostingHandler) view(entry site) siteView {
 	view := siteView{
-		CommentsEnabled: entry.CommentsEnabled,
-		Wallet:          entry.Wallet,
-		SocialProviders: slices.Sorted(maps.Keys(entry.SocialAccounts)),
-		Slug:            entry.Slug, Source: entry.Source, Status: "pending", URL: s.siteURL(entry.Slug),
+		CommentsEnabled:         entry.CommentsEnabled,
+		TelegramReviewAvailable: s.telegram != nil,
+		Wallet:                  entry.Wallet,
+		SocialProviders:         slices.Sorted(maps.Keys(entry.SocialAccounts)),
+		Slug:                    entry.Slug, Source: entry.Source, Status: "pending", URL: s.siteURL(entry.Slug),
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),
 	}

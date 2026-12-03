@@ -107,7 +107,8 @@ func (s *hostingHandler) submitComment(w http.ResponseWriter, r *http.Request, s
 		ID: input.ID, ArticleID: article, Name: input.Name, Body: input.Body,
 		Status: commentPending, CreatedAt: time.Now().UTC(),
 	}
-	switch err := s.store.addComment(slug, incoming); {
+	queued, err := s.store.addComment(slug, incoming, s.telegram != nil)
+	switch {
 	case errors.Is(err, errSiteMissing):
 		writeError(w, http.StatusNotFound, "comments are disabled for this source")
 	case errors.Is(err, errCommentConflict):
@@ -118,6 +119,9 @@ func (s *hostingHandler) submitComment(w http.ResponseWriter, r *http.Request, s
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not save comment")
 	default:
+		if queued {
+			s.telegram.wakeDelivery()
+		}
 		writeJSON(w, http.StatusAccepted, map[string]string{"id": input.ID})
 	}
 }
@@ -140,6 +144,7 @@ func (s *hostingHandler) updateCommentSettings(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, "could not save comment settings")
 		return
 	}
+	s.telegram.wakeDelivery()
 	writeJSON(w, http.StatusOK, s.view(entry))
 }
 
@@ -177,18 +182,25 @@ func (s *hostingHandler) reviewComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Status string `json:"status"`
+		Status         string `json:"status"`
+		ExpectedStatus string `json:"expectedStatus,omitempty"`
 	}
-	if !commentIDPattern.MatchString(r.PathValue("id")) || !readObject(w, r, &input) || (input.Status != commentApproved && input.Status != commentHidden) {
+	if !commentIDPattern.MatchString(r.PathValue("id")) || !readObject(w, r, &input) ||
+		(input.Status != commentApproved && input.Status != commentHidden) ||
+		(input.ExpectedStatus != "" && input.ExpectedStatus != commentPending && input.ExpectedStatus != commentApproved && input.ExpectedStatus != commentHidden) {
 		writeError(w, http.StatusBadRequest, "expected an approved or hidden status for a comment ID")
 		return
 	}
-	switch err := s.store.setCommentStatus(entry.Slug, r.PathValue("id"), input.Status); {
+	current, err := s.store.setCommentStatus(entry.Slug, r.PathValue("id"), input.Status, input.ExpectedStatus)
+	switch {
 	case errors.Is(err, errCommentMissing), errors.Is(err, errSiteMissing):
 		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, errCommentChanged):
+		writeJSON(w, http.StatusConflict, map[string]string{"code": "comment_status_changed", "error": "留言状态已更新。", "status": current})
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not review comment")
 	default:
-		writeJSON(w, http.StatusOK, input)
+		s.telegram.wakeDelivery()
+		writeJSON(w, http.StatusOK, map[string]string{"status": current})
 	}
 }

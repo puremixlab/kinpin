@@ -130,6 +130,7 @@ func (s *siteStore) saveSync(entry site) error {
 	entry.SocialAccounts = current.SocialAccounts
 	entry.CommentsEnabled = current.CommentsEnabled
 	entry.Comments = current.Comments
+	entry.Telegram = current.Telegram
 	return s.saveLocked(entry)
 }
 
