@@ -18,9 +18,14 @@ export function showTime(element, value) {
   element.textContent = dateFormat.format(new Date(value));
 }
 
-function showLink(link, url) {
+function showLink(link, url, label = url.replace(/^https?:\/\//, '').replace(/\/$/, '')) {
   link.href = url;
-  link.textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  link.textContent = label;
+}
+
+export function showSiteLink(link, site) {
+  showLink(link, site.gateway?.url ?? site.url, site.gateway ? site.source : undefined);
+  link.title = link.href;
 }
 
 function readiness(site) {
@@ -130,9 +135,12 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
     const open = part('open');
     const hosted = part('hosted');
     open.hidden = hosted.hidden = part('copy-link').hidden = !entry.current;
-    open.href = entry.url;
-    showLink(hosted, entry.url);
+    showSiteLink(hosted, entry);
+    open.href = hosted.href;
     part('hosted-pending').textContent = entry.current ? '' : '等待首次核验';
+    const kinpinHostedRow = part('kinpin-hosted-row');
+    kinpinHostedRow.hidden = !entry.current || !entry.gateway;
+    if (!kinpinHostedRow.hidden) showLink(part('kinpin-hosted'), entry.url);
     part('last-checked').hidden = !entry.lastChecked;
     part('check-pending').textContent = entry.lastChecked ? '' : '尚未检查';
     if (entry.lastChecked) showTime(part('last-checked'), entry.lastChecked);

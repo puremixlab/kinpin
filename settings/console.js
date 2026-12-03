@@ -1,4 +1,4 @@
-import { showStatus, showTime } from './site.js';
+import { showSiteLink, showStatus, showTime } from './site.js';
 
 export function siteHref(slug) {
   return '/console/sites?site=' + encodeURIComponent(slug);
@@ -115,9 +115,7 @@ export function renderDirectory(entries) {
     source.title = site.source;
     showStatus(part('status'), site.status);
     const url = part('url');
-    url.href = site.url;
-    url.textContent = site.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    url.title = site.url;
+    showSiteLink(url, site);
     url.hidden = !site.current;
     part('pending').hidden = Boolean(site.current);
     const check = part('check');

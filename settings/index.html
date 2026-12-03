@@ -220,7 +220,7 @@
           <p class="hint resource-count" role="status" id="site-list-message"></p>
           <table class="resource-table" id="site-table">
             <caption class="sr-only">已登记站点</caption>
-            <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">托管网址</th><th scope="col">上次检查</th></tr></thead>
+            <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">站点网址</th><th scope="col">上次检查</th></tr></thead>
             <tbody id="site-list"></tbody>
           </table>
           <div class="empty-panel" id="empty-workspace" hidden>
@@ -420,7 +420,7 @@
       <th scope="row"><span class="resource-name"><span class="resource-icon" aria-hidden="true"></span><a data-row-site data-console-link></a></span></th>
       <td data-label="发布来源"><code data-row-source></code></td>
       <td data-label="托管状态"><span class="status" data-row-status></span></td>
-      <td data-label="托管网址"><a data-row-url target="_blank" rel="noopener noreferrer" hidden></a><span class="hint" data-row-pending>等待核验</span></td>
+      <td data-label="站点网址"><a data-row-url target="_blank" rel="noopener noreferrer" hidden></a><span class="hint" data-row-pending>等待核验</span></td>
       <td data-label="上次检查"><time data-row-check></time></td>
     </tr>
   </template>
@@ -433,7 +433,7 @@
           <span class="status" data-status></span>
         </div>
         <div class="actions">
-          <a class="button" data-open target="_blank" rel="noopener noreferrer" hidden>打开托管站点</a>
+          <a class="button" data-open target="_blank" rel="noopener noreferrer" hidden>打开站点</a>
           <button class="secondary" type="button" data-sync>检查更新</button>
           <p class="message" data-sync-feedback role="status"></p>
         </div>
@@ -444,13 +444,14 @@
         </div>
         <dl class="site-data">
           <div>
-            <dt>长期托管地址</dt>
+            <dt>站点网址</dt>
             <dd class="address-actions">
               <a data-hosted target="_blank" rel="noopener noreferrer" hidden></a>
-              <button class="secondary compact" type="button" data-copy-link aria-label="复制长期托管地址" hidden>复制</button>
+              <button class="secondary compact" type="button" data-copy-link aria-label="复制站点网址" hidden>复制</button>
               <span data-hosted-pending></span>
             </dd>
           </div>
+          <div data-kinpin-hosted-row hidden><dt>Kinpin 托管网址</dt><dd><a data-kinpin-hosted target="_blank" rel="noopener noreferrer"></a></dd></div>
           <div><dt>上次检查</dt><dd><time data-last-checked></time><span data-check-pending></span></dd></div>
           <div class="path-row"><dt>正在提供的已核验版本</dt><dd><code data-current-path></code></dd></div>
           <div class="path-row" data-observed-row hidden><dt>最近发现的版本</dt><dd><code data-observed></code></dd></div>
