@@ -1,3 +1,5 @@
+import { bindCharCounter, formatSavedTime, graphemeCount, hasControlChars, setFieldError, validateHexColorValue } from './form-kit.js';
+
 export function applyBrand(brand) {
   const version = Date.now();
   document.body.dataset.serviceName = brand.name;
@@ -44,25 +46,88 @@ function readUpload(file) {
   });
 }
 
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function setupBrandEditor({ api, message, onSave }) {
   const byId = id => document.getElementById(id);
   const form = byId('brand-form');
   const fields = form.querySelector('fieldset');
   const name = byId('brand-name');
+  const nameCounter = byId('brand-name-counter');
+  const nameError = byId('brand-name-error');
   const color = byId('brand-color');
+  const colorError = byId('brand-color-error');
   const picker = byId('brand-color-picker');
   const logo = byId('brand-logo');
   const icon = byId('brand-favicon');
   const resetLogo = byId('brand-reset-logo');
   const resetIcon = byId('brand-reset-icon');
+  const dirtyBadge = byId('brand-dirty-badge');
+  const discardBtn = byId('brand-discard');
+  const saveBtn = byId('brand-save-btn');
   const retry = byId('brand-load-retry');
   const loadMessage = byId('brand-load-message');
   const saveMessage = byId('brand-save-message');
+  const previewName = byId('brand-preview-name');
+  const previewSwatch = byId('brand-preview-swatch');
+  const previewHex = byId('brand-preview-hex');
+  const previewAssets = byId('brand-preview-assets');
+
   let loaded = false;
   let loading = false;
   let session = 0;
+  let savedBrand = null;
+
+  const updateNameCounter = bindCharCounter(name, nameCounter, 48);
+
+  function validateName() {
+    const value = name.value.trim();
+    let err = '';
+    if (graphemeCount(value) > 48 || hasControlChars(value)) {
+      err = '品牌名称最多 48 个可打印字符，且不能包含控制字符。';
+    }
+    return setFieldError(name, nameError, err);
+  }
+
+  function validateColor() {
+    return setFieldError(color, colorError, validateHexColorValue(color.value));
+  }
+
+  function syncPreviewAndDirty() {
+    const trimmedName = name.value.trim() || 'Kinpin';
+    const trimmedColor = color.value.trim();
+    const validHex = /^#[0-9a-f]{6}$/i.test(trimmedColor) ? trimmedColor.toUpperCase() : '';
+
+    if (previewName) previewName.textContent = trimmedName;
+    if (previewSwatch) previewSwatch.setAttribute('fill', validHex || '#1d4ed8');
+    if (previewHex) previewHex.textContent = validHex || '默认配色';
+    if (previewAssets) {
+      const parts = [];
+      if (logo.files[0]) parts.push(`新标志：${logo.files[0].name} (${formatFileSize(logo.files[0].size)})`);
+      else if (resetLogo.checked) parts.push('标志将恢复默认');
+      if (icon.files[0]) parts.push(`新图标：${icon.files[0].name} (${formatFileSize(icon.files[0].size)})`);
+      else if (resetIcon.checked) parts.push('图标将恢复默认');
+      previewAssets.textContent = parts.length ? parts.join(' · ') : '使用当前已保存的标志与图标';
+    }
+
+    const dirty = Boolean(savedBrand) && (
+      name.value.trim() !== (savedBrand.name ?? '') ||
+      trimmedColor.toUpperCase() !== (savedBrand.color ?? '').toUpperCase() ||
+      logo.files.length > 0 ||
+      icon.files.length > 0 ||
+      resetLogo.checked ||
+      resetIcon.checked
+    );
+    if (dirtyBadge) dirtyBadge.hidden = !dirty;
+    if (discardBtn) discardBtn.hidden = !dirty;
+  }
 
   function show(brand) {
+    savedBrand = brand;
     form.reset();
     name.value = brand.name;
     color.value = brand.color;
@@ -71,6 +136,10 @@ export function setupBrandEditor({ api, message, onSave }) {
     byId('brand-favicon-status').textContent = '图标会随主色或上传的文件更新。';
     byId('brand-reset-logo-label').hidden = !brand.uploadedLogo;
     byId('brand-reset-icon-label').hidden = !brand.uploadedIcon;
+    setFieldError(name, nameError, '');
+    setFieldError(color, colorError, '');
+    updateNameCounter();
+    syncPreviewAndDirty();
   }
 
   async function load() {
@@ -96,17 +165,59 @@ export function setupBrandEditor({ api, message, onSave }) {
   }
 
   retry.addEventListener('click', load);
-  picker.addEventListener('input', () => { color.value = picker.value; });
+  name.addEventListener('input', () => {
+    if (nameError.textContent) validateName();
+    message(saveMessage, '');
+    syncPreviewAndDirty();
+  });
+  name.addEventListener('blur', validateName);
+  picker.addEventListener('input', () => {
+    color.value = picker.value;
+    validateColor();
+    message(saveMessage, '');
+    syncPreviewAndDirty();
+  });
   color.addEventListener('input', () => {
     if (/^#[\da-f]{6}$/i.test(color.value)) picker.value = color.value;
+    if (colorError.textContent) validateColor();
+    message(saveMessage, '');
+    syncPreviewAndDirty();
   });
-  logo.addEventListener('change', () => { if (logo.files.length) resetLogo.checked = false; });
-  icon.addEventListener('change', () => { if (icon.files.length) resetIcon.checked = false; });
+  color.addEventListener('blur', validateColor);
+  logo.addEventListener('change', () => {
+    if (logo.files.length) resetLogo.checked = false;
+    byId('brand-logo-status').textContent = logo.files[0]
+      ? `已选文件：${logo.files[0].name} (${formatFileSize(logo.files[0].size)})`
+      : (savedBrand?.logoUrl ? '当前使用自定义标志。' : '当前使用内置标志。');
+    syncPreviewAndDirty();
+  });
+  icon.addEventListener('change', () => {
+    if (icon.files.length) resetIcon.checked = false;
+    byId('brand-favicon-status').textContent = icon.files[0]
+      ? `已选文件：${icon.files[0].name} (${formatFileSize(icon.files[0].size)})`
+      : '图标会随主色或上传的文件更新。';
+    syncPreviewAndDirty();
+  });
+  resetLogo.addEventListener('change', syncPreviewAndDirty);
+  resetIcon.addEventListener('change', syncPreviewAndDirty);
+  discardBtn.addEventListener('click', () => {
+    if (!savedBrand) return;
+    show(savedBrand);
+    message(saveMessage, '已恢复上次保存的品牌设置。');
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (fields.disabled) return;
+    const nameOk = validateName();
+    const colorOk = validateColor();
+    if (!nameOk || !colorOk) {
+      (!nameOk ? name : color).focus();
+      message(saveMessage, '请先修正标红字段。', true);
+      return;
+    }
     fields.disabled = true;
+    saveBtn.textContent = '保存中…';
     const startedIn = session;
     const input = { name: name.value.trim(), color: color.value.trim(), resetLogo: resetLogo.checked, resetIcon: resetIcon.checked };
     message(saveMessage, '正在保存品牌…');
@@ -124,7 +235,7 @@ export function setupBrandEditor({ api, message, onSave }) {
       if (session !== startedIn) return;
       show(updated);
       onSave(updated);
-      message(saveMessage, '品牌已保存，打开首页即可查看。');
+      message(saveMessage, `${formatSavedTime()} · 品牌已更新，首页与工作台已同步。`);
     } catch (error) {
       if (session !== startedIn) return;
       const errors = {
@@ -134,7 +245,10 @@ export function setupBrandEditor({ api, message, onSave }) {
       };
       message(saveMessage, errors[error.code] ?? error.message, true);
     } finally {
-      if (session === startedIn) fields.disabled = !loaded;
+      if (session === startedIn) {
+        fields.disabled = !loaded;
+        saveBtn.textContent = '保存品牌';
+      }
     }
   });
 
@@ -144,9 +258,15 @@ export function setupBrandEditor({ api, message, onSave }) {
       session++;
       loaded = false;
       loading = false;
+      savedBrand = null;
       fields.disabled = true;
       retry.hidden = true;
       form.reset();
+      setFieldError(name, nameError, '');
+      setFieldError(color, colorError, '');
+      updateNameCounter();
+      if (dirtyBadge) dirtyBadge.hidden = true;
+      if (discardBtn) discardBtn.hidden = true;
       message(loadMessage, '');
       message(saveMessage, '');
     },

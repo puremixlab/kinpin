@@ -135,36 +135,61 @@
     <div class="access-grid" id="access-panel" hidden>
       <form class="card access-card" id="activate" autocomplete="off" aria-labelledby="activate-title" hidden>
         <div class="form-heading">
-          <h2 id="activate-title">登记发布来源</h2>
-          <p id="activation-wallet" class="wallet-address"></p>
+          <div>
+            <h2 id="activate-title">登记发布来源</h2>
+            <p id="activation-wallet" class="wallet-address"></p>
+          </div>
+          <span class="status" id="activate-ready-badge" hidden>待完善</span>
         </div>
         <div class="field" id="activation-code-field">
-          <label for="activation-code">开通码</label>
-          <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help">
+          <label for="activation-code">开通码 <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help activation-code-error">
           <p class="hint" id="activation-code-help">管理员签发，一码一站点。</p>
+          <p class="field-error" id="activation-code-error" hidden></p>
         </div>
         <div class="field">
-          <label for="activation-source">ENS 或 IPNS 名称</label>
-          <input id="activation-source" type="text" required maxlength="260" spellcheck="false" autocapitalize="none" placeholder="example.eth" aria-describedby="activation-source-help">
+          <label for="activation-source">ENS 或 IPNS 名称 <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="activation-source" type="text" required maxlength="260" spellcheck="false" autocapitalize="none" placeholder="example.eth" aria-describedby="activation-source-help activation-source-error">
           <p class="hint" id="activation-source-help">首次核验完成前请保持源节点在线。</p>
+          <p class="field-error" id="activation-source-error" hidden></p>
         </div>
         <div class="field">
-          <label for="activation-slug">站点标识</label>
-          <input id="activation-slug" type="text" required maxlength="40" spellcheck="false" autocapitalize="none" placeholder="my-site" aria-describedby="activation-slug-help">
-          <p class="hint" id="activation-slug-help">1–40 位小写字母、数字或连字符。系统保留词不可用。</p>
+          <div class="label-row">
+            <label for="activation-slug">站点标识 <span class="required-mark" aria-hidden="true">*</span></label>
+            <span class="char-counter" id="activation-slug-counter">0/40</span>
+          </div>
+          <input id="activation-slug" type="text" required maxlength="40" spellcheck="false" autocapitalize="none" placeholder="my-site" aria-describedby="activation-slug-help activation-slug-error">
+          <p class="hint" id="activation-slug-help">1–40 位小写字母、数字或连字符，将用于生成托管域名。</p>
+          <p class="field-error" id="activation-slug-error" hidden></p>
         </div>
-        <button type="submit">登记站点</button>
-        <p id="activation-message" class="message" role="status"></p>
+        <div class="form-action-bar">
+          <button type="submit" id="activate-submit">登记站点</button>
+          <p id="activation-message" class="message" role="status"></p>
+        </div>
       </form>
 
-      <aside class="access-guide" aria-labelledby="guide-title">
-        <h2 id="guide-title">接入手顺</h2>
-        <ol>
-          <li><strong>登记发布名称</strong><span>继续用原 ENS 或 IPNS 发布</span></li>
-          <li><strong>等待整站核验</strong><span>核对本次发布的 CID</span></li>
-          <li><strong>使用托管链接</strong><span>在线节点持续提供访问</span></li>
-        </ol>
-        <a href="/#workflow">查看工作流程</a>
+      <aside class="access-guide" id="activation-preview" aria-labelledby="guide-title">
+        <div class="workflow-aside-section">
+          <p class="eyebrow">实时预检</p>
+          <div class="preview-url-box">
+            <span class="hint">预计托管网址</span>
+            <code id="activation-url-preview">https://my-site.localhost</code>
+          </div>
+          <ul class="precheck-list" id="activation-checklist">
+            <li data-check="code" hidden><span class="check-dot" aria-hidden="true"></span><span>开通码</span><strong data-check-value>待填写</strong></li>
+            <li data-check="source"><span class="check-dot" aria-hidden="true"></span><span>发布来源</span><strong data-check-value>待填写</strong></li>
+            <li data-check="slug"><span class="check-dot" aria-hidden="true"></span><span>站点标识</span><strong data-check-value>待填写</strong></li>
+          </ul>
+        </div>
+        <div class="workflow-aside-section">
+          <h2 id="guide-title">接入手顺</h2>
+          <ol>
+            <li><strong>登记发布名称</strong><span>继续用原 ENS 或 IPNS 发布</span></li>
+            <li><strong>等待整站核验</strong><span>核对本次发布的 CID</span></li>
+            <li><strong>使用托管链接</strong><span>在线节点持续提供访问</span></li>
+          </ol>
+          <a href="/#workflow">查看工作流程</a>
+        </div>
       </aside>
     </div>
 
@@ -340,144 +365,220 @@
         </section>
 
         <section class="admin-panel" id="admin-panel" aria-label="超级管理员" hidden>
-          <div class="admin-grid">
-            <section class="card admin-summary-card" aria-labelledby="admin-sites-title">
-              <h2 id="admin-sites-title">全站站点</h2>
-              <dl class="admin-metrics">
-                <div><dt>已登记</dt><dd id="admin-site-count">0</dd></div>
-                <div><dt>可访问</dt><dd id="admin-ready-count">0</dd></div>
-              </dl>
-              <div class="actions">
-                <a class="button secondary compact" href="/console/sites" data-console-link>管理站点</a>
-                <a class="button secondary compact" href="/console/comments" data-console-link>评论审核</a>
-                <a href="/activate" data-console-link>登记站点</a>
-              </div>
-            </section>
-            <section class="card operator-card" id="operator" aria-labelledby="operator-title">
-              <h2 id="operator-title">客户开通</h2>
-              <p class="hint">生成有效期 7 天的一次性开通码。</p>
-              <div id="issue-result" hidden>
-                <label for="issued-activation-code">新开通码</label>
-                <div class="secret-row">
-                  <input id="issued-activation-code" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
-                  <button type="button" class="secondary compact" id="copy-activation-code">复制</button>
-                </div>
-                <p class="hint" id="activation-expiry"></p>
-              </div>
-              <p class="message" id="issue-message" role="status"></p>
-              <div class="actions">
-                <button type="button" class="compact" id="issue-code">生成开通码</button>
-                <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
-              </div>
-            </section>
+          <div class="site-detail-tabs admin-tabs" id="admin-tabs" role="tablist" aria-label="超级管理员分区">
+            <button type="button" role="tab" id="admin-tab-overview" data-admin-tab="overview" aria-selected="true" aria-controls="admin-panel-overview">运营概览</button>
+            <button type="button" role="tab" id="admin-tab-brand" data-admin-tab="brand" aria-selected="false" aria-controls="admin-panel-brand">品牌外观</button>
+            <button type="button" role="tab" id="admin-tab-social" data-admin-tab="social" aria-selected="false" aria-controls="admin-panel-social">社交登录</button>
           </div>
 
-          <section class="card" aria-labelledby="brand-settings-title">
-            <div class="list-heading">
-              <h2 id="brand-settings-title">品牌设置</h2>
-              <a href="/" target="_blank" rel="noopener">预览首页</a>
-            </div>
-            <p class="hint">留空项沿用部署默认配置。</p>
-            <form id="brand-form" autocomplete="off">
-              <fieldset class="brand-fields" disabled>
-                <legend class="sr-only">品牌外观</legend>
-                <div class="field">
-                  <label for="brand-name">品牌名称</label>
-                  <input id="brand-name" type="text" maxlength="48" spellcheck="false" placeholder="Kinpin">
-                </div>
-                <div class="field">
-                  <label for="brand-color">品牌主色</label>
-                  <div class="brand-color-field">
-                    <input type="color" id="brand-color-picker" aria-label="选择主色" value="#ffa500">
-                    <input id="brand-color" type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" spellcheck="false" placeholder="#FFA500">
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="brand-logo">品牌标志</label>
-                  <input id="brand-logo" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help">
-                  <p id="brand-logo-status" class="hint"></p>
-                  <label class="check" id="brand-reset-logo-label" hidden><input id="brand-reset-logo" type="checkbox">恢复部署默认标志</label>
-                </div>
-                <div class="field">
-                  <label for="brand-favicon">浏览器图标</label>
-                  <input id="brand-favicon" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help">
-                  <p id="brand-favicon-status" class="hint"></p>
-                  <label class="check" id="brand-reset-icon-label" hidden><input id="brand-reset-icon" type="checkbox">恢复部署默认图标</label>
-                </div>
-                <p id="brand-file-help" class="hint">PNG / WebP / JPEG / SVG / ICO，≤ 2 MiB。</p>
+          <section id="admin-panel-overview" data-admin-panel="overview" role="tabpanel" aria-labelledby="admin-tab-overview">
+            <div class="admin-grid">
+              <section class="card admin-summary-card" aria-labelledby="admin-sites-title">
+                <h2 id="admin-sites-title">全站站点</h2>
+                <dl class="admin-metrics">
+                  <div><dt>已登记</dt><dd id="admin-site-count">0</dd></div>
+                  <div><dt>可访问</dt><dd id="admin-ready-count">0</dd></div>
+                </dl>
                 <div class="actions">
-                  <button type="submit">保存品牌</button>
-                  <p class="message" id="brand-save-message" role="status"></p>
+                  <a class="button secondary compact" href="/console/sites" data-console-link>管理站点</a>
+                  <a class="button secondary compact" href="/console/comments" data-console-link>评论审核</a>
+                  <a href="/activate" data-console-link>登记站点</a>
                 </div>
-              </fieldset>
-            </form>
-            <button class="secondary" id="brand-load-retry" type="button" hidden>重试加载</button>
-            <p class="message" id="brand-load-message" role="status"></p>
+              </section>
+              <section class="card operator-card" id="operator" aria-labelledby="operator-title">
+                <h2 id="operator-title">客户开通</h2>
+                <p class="hint">生成有效期 7 天的一次性开通码。</p>
+                <div id="issue-result" hidden>
+                  <label for="issued-activation-code">新开通码</label>
+                  <div class="secret-row">
+                    <input id="issued-activation-code" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
+                    <button type="button" class="secondary compact" id="copy-activation-code">复制</button>
+                  </div>
+                  <p class="hint" id="activation-expiry"></p>
+                </div>
+                <p class="message" id="issue-message" role="status"></p>
+                <div class="actions">
+                  <button type="button" class="compact" id="issue-code">生成开通码</button>
+                  <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
+                </div>
+              </section>
+            </div>
           </section>
 
-          <section class="card" id="social-settings-card" aria-labelledby="social-settings-title">
-            <div class="list-heading">
-              <h2 id="social-settings-title">社交登录设置</h2>
-            </div>
-            <p class="hint">配置 Google 与 GitHub OAuth 凭据，保存后立即生效。</p>
-            <form id="social-settings-form" autocomplete="off">
-              <fieldset class="social-fields" disabled>
-                <legend class="sr-only">社交登录 OAuth 配置</legend>
-                <div class="social-provider-grid">
-                  <div class="social-provider-block" data-social-config="google">
-                    <div class="social-provider-head">
-                      <h3>Google</h3>
-                      <span class="status" id="social-google-status">未配置</span>
-                    </div>
-                    <div class="field">
-                      <label for="social-google-id">Client ID</label>
-                      <input id="social-google-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="xxx.apps.googleusercontent.com">
-                    </div>
-                    <div class="field">
-                      <label for="social-google-secret">Client Secret</label>
-                      <input id="social-google-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret">
-                    </div>
-                    <div class="field">
-                      <label for="social-google-callback">回调地址</label>
-                      <div class="secret-row">
-                        <input id="social-google-callback" class="secret" type="text" readonly spellcheck="false">
-                        <button type="button" class="secondary" data-copy-callback="google">复制</button>
-                      </div>
-                    </div>
-                    <label class="check" id="social-google-clear-label" hidden><input id="social-google-clear" type="checkbox">清除 Google 登录配置</label>
+          <section id="admin-panel-brand" data-admin-panel="brand" role="tabpanel" aria-labelledby="admin-tab-brand" hidden>
+            <div class="workflow-shell">
+              <section class="card workflow-form-card" aria-labelledby="brand-settings-title">
+                <div class="list-heading">
+                  <div class="heading-with-badge">
+                    <h2 id="brand-settings-title">品牌外观</h2>
+                    <span class="dirty-badge" id="brand-dirty-badge" hidden>有未保存修改</span>
                   </div>
+                  <a href="/" target="_blank" rel="noopener">预览首页</a>
+                </div>
+                <p class="hint">留空项沿用部署默认配置。</p>
+                <form id="brand-form" autocomplete="off">
+                  <fieldset class="brand-fields" disabled>
+                    <legend class="sr-only">品牌外观</legend>
+                    <div class="field">
+                      <div class="label-row">
+                        <label for="brand-name">品牌名称</label>
+                        <span class="char-counter" id="brand-name-counter">0/48</span>
+                      </div>
+                      <input id="brand-name" type="text" maxlength="48" spellcheck="false" placeholder="Kinpin" aria-describedby="brand-name-error">
+                      <p class="field-error" id="brand-name-error" hidden></p>
+                    </div>
+                    <div class="field">
+                      <label for="brand-color">品牌主色</label>
+                      <div class="brand-color-field">
+                        <input type="color" id="brand-color-picker" aria-label="选择主色" value="#ffa500">
+                        <input id="brand-color" type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" spellcheck="false" placeholder="#FFA500" aria-describedby="brand-color-help brand-color-error">
+                      </div>
+                      <p class="hint" id="brand-color-help">作用于主操作按钮、高亮边框与品牌色徽标。</p>
+                      <p class="field-error" id="brand-color-error" hidden></p>
+                    </div>
+                    <div class="field">
+                      <label for="brand-logo">品牌标志</label>
+                      <div class="upload-box">
+                        <input id="brand-logo" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help brand-logo-status">
+                        <p id="brand-logo-status" class="hint"></p>
+                      </div>
+                      <label class="check" id="brand-reset-logo-label" hidden><input id="brand-reset-logo" type="checkbox">恢复部署默认标志</label>
+                    </div>
+                    <div class="field">
+                      <label for="brand-favicon">浏览器图标</label>
+                      <div class="upload-box">
+                        <input id="brand-favicon" type="file" accept=".png,.webp,.jpg,.jpeg,.svg,.ico" aria-describedby="brand-file-help brand-favicon-status">
+                        <p id="brand-favicon-status" class="hint"></p>
+                      </div>
+                      <label class="check" id="brand-reset-icon-label" hidden><input id="brand-reset-icon" type="checkbox">恢复部署默认图标</label>
+                    </div>
+                    <p id="brand-file-help" class="hint">支持 PNG / WebP / JPEG / SVG / ICO，单个文件 ≤ 2 MiB。</p>
+                    <div class="form-action-bar">
+                      <button type="button" class="secondary" id="brand-discard" hidden>放弃修改</button>
+                      <button type="submit" id="brand-save-btn">保存品牌</button>
+                      <p class="message" id="brand-save-message" role="status"></p>
+                    </div>
+                  </fieldset>
+                </form>
+                <button class="secondary" id="brand-load-retry" type="button" hidden>重试加载</button>
+                <p class="message" id="brand-load-message" role="status"></p>
+              </section>
 
-                  <div class="social-provider-block" data-social-config="github">
-                    <div class="social-provider-head">
-                      <h3>GitHub</h3>
-                      <span class="status" id="social-github-status">未配置</span>
-                    </div>
-                    <div class="field">
-                      <label for="social-github-id">Client ID</label>
-                      <input id="social-github-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="Ov23li...">
-                    </div>
-                    <div class="field">
-                      <label for="social-github-secret">Client Secret</label>
-                      <input id="social-github-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret">
-                    </div>
-                    <div class="field">
-                      <label for="social-github-callback">回调地址</label>
-                      <div class="secret-row">
-                        <input id="social-github-callback" class="secret" type="text" readonly spellcheck="false">
-                        <button type="button" class="secondary" data-copy-callback="github">复制</button>
-                      </div>
-                    </div>
-                    <label class="check" id="social-github-clear-label" hidden><input id="social-github-clear" type="checkbox">清除 GitHub 登录配置</label>
+              <aside class="card workflow-aside" id="brand-live-preview" aria-label="品牌实时效果预览">
+                <p class="eyebrow">实时效果预览</p>
+                <div class="brand-preview-stage">
+                  <div class="brand-preview-bar">
+                    <span class="brand-preview-logo" id="brand-preview-mark">
+                      <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+                        <rect id="brand-preview-swatch" x="0" y="0" width="28" height="28" rx="7" fill="#1d4ed8" />
+                        <rect x="7" y="9" width="9" height="3" rx="1.5" fill="#ffffff" opacity=".82" />
+                        <rect x="7" y="15" width="14" height="3" rx="1.5" fill="#ffffff" />
+                      </svg>
+                    </span>
+                    <strong id="brand-preview-name">Kinpin</strong>
+                  </div>
+                  <div class="brand-preview-body">
+                    <span class="brand-preview-chip" id="brand-preview-hex">默认配色</span>
+                    <p class="hint" id="brand-preview-assets">使用当前生效标志与图标</p>
                   </div>
                 </div>
-                <div class="actions">
-                  <button type="submit">保存社交登录设置</button>
-                  <p class="message" id="social-save-message" role="status"></p>
+                <p class="hint">保存后立即同步到首页与控制台；新上传图片将在保存后刷新显示。</p>
+              </aside>
+            </div>
+          </section>
+
+          <section id="admin-panel-social" data-admin-panel="social" role="tabpanel" aria-labelledby="admin-tab-social" hidden>
+            <div class="workflow-shell">
+              <section class="card workflow-form-card" id="social-settings-card" aria-labelledby="social-settings-title">
+                <div class="list-heading">
+                  <div class="heading-with-badge">
+                    <h2 id="social-settings-title">社交登录设置</h2>
+                    <span class="dirty-badge" id="social-dirty-badge" hidden>有未保存修改</span>
+                  </div>
                 </div>
-              </fieldset>
-            </form>
-            <button class="secondary" id="social-load-retry" type="button" hidden>重试加载</button>
-            <p class="message" id="social-load-message" role="status"></p>
+                <p class="hint">配置 Google 与 GitHub OAuth 凭据，留空密钥则保留已存密钥。</p>
+                <form id="social-settings-form" autocomplete="off">
+                  <fieldset class="social-fields" disabled>
+                    <legend class="sr-only">社交登录 OAuth 配置</legend>
+                    <div class="social-provider-grid">
+                      <div class="social-provider-block" data-social-config="google">
+                        <div class="social-provider-head">
+                          <h3>Google</h3>
+                          <span class="status" id="social-google-status">未配置</span>
+                        </div>
+                        <div class="field">
+                          <label for="social-google-id">Client ID</label>
+                          <input id="social-google-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="xxx.apps.googleusercontent.com" aria-describedby="social-google-error">
+                        </div>
+                        <div class="field">
+                          <label for="social-google-secret">Client Secret</label>
+                          <div class="login-secret">
+                            <input id="social-google-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret" aria-describedby="social-google-error">
+                            <button type="button" data-reveal-secret="google">显示</button>
+                          </div>
+                        </div>
+                        <p class="field-error" id="social-google-error" hidden></p>
+                        <div class="field">
+                          <label for="social-google-callback">回调地址</label>
+                          <div class="secret-row">
+                            <input id="social-google-callback" class="secret" type="text" readonly spellcheck="false">
+                            <button type="button" class="secondary compact" data-copy-callback="google">复制</button>
+                          </div>
+                        </div>
+                        <label class="check" id="social-google-clear-label" hidden><input id="social-google-clear" type="checkbox">清除 Google 登录配置（保存后停用）</label>
+                      </div>
+
+                      <div class="social-provider-block" data-social-config="github">
+                        <div class="social-provider-head">
+                          <h3>GitHub</h3>
+                          <span class="status" id="social-github-status">未配置</span>
+                        </div>
+                        <div class="field">
+                          <label for="social-github-id">Client ID</label>
+                          <input id="social-github-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="Ov23li..." aria-describedby="social-github-error">
+                        </div>
+                        <div class="field">
+                          <label for="social-github-secret">Client Secret</label>
+                          <div class="login-secret">
+                            <input id="social-github-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret" aria-describedby="social-github-error">
+                            <button type="button" data-reveal-secret="github">显示</button>
+                          </div>
+                        </div>
+                        <p class="field-error" id="social-github-error" hidden></p>
+                        <div class="field">
+                          <label for="social-github-callback">回调地址</label>
+                          <div class="secret-row">
+                            <input id="social-github-callback" class="secret" type="text" readonly spellcheck="false">
+                            <button type="button" class="secondary compact" data-copy-callback="github">复制</button>
+                          </div>
+                        </div>
+                        <label class="check" id="social-github-clear-label" hidden><input id="social-github-clear" type="checkbox">清除 GitHub 登录配置（保存后停用）</label>
+                      </div>
+                    </div>
+                    <div class="form-action-bar">
+                      <button type="button" class="secondary" id="social-discard" hidden>还原</button>
+                      <button type="submit" id="social-save-btn">保存社交登录设置</button>
+                      <p class="message" id="social-save-message" role="status"></p>
+                    </div>
+                  </fieldset>
+                </form>
+                <button class="secondary" id="social-load-retry" type="button" hidden>重试加载</button>
+                <p class="message" id="social-load-message" role="status"></p>
+              </section>
+
+              <aside class="card workflow-aside" id="social-live-preview" aria-label="登录入口预览">
+                <p class="eyebrow">登录页实时预览</p>
+                <div class="social-preview-box">
+                  <span class="button-preview-primary">连接钱包并签名</span>
+                  <div class="social-preview-buttons">
+                    <span class="social-preview-pill" id="social-preview-google" hidden>使用 Google 登录</span>
+                    <span class="social-preview-pill" id="social-preview-github" hidden>使用 GitHub 登录</span>
+                  </div>
+                  <p class="hint" id="social-preview-empty">未配置社交登录，仅展示钱包登录。</p>
+                </div>
+                <p class="hint">OAuth 应用回调地址需与左侧一致，保存后即时生效无需重启服务。</p>
+              </aside>
+            </div>
           </section>
         </section>
       </section>
@@ -528,43 +629,145 @@
         </dl>
       </section>
 
-      <div class="site-detail-main">
+      <div class="site-detail-tabs" role="tablist" aria-label="站点管理分区">
+        <button type="button" role="tab" id="tab-btn-snapshots" data-site-tab="snapshots" aria-selected="true" aria-controls="tab-panel-snapshots">历史快照 <span class="tab-count" data-tab-snapshots-count>0</span></button>
+        <button type="button" role="tab" id="tab-btn-settings" data-site-tab="settings" aria-selected="false" aria-controls="tab-panel-settings">站点配置</button>
+        <button type="button" role="tab" id="tab-btn-comments" data-site-tab="comments" aria-selected="false" aria-controls="tab-panel-comments">评论与通知 <span class="tab-count" data-tab-comments-count hidden>0</span></button>
+      </div>
+
+      <section id="tab-panel-snapshots" data-site-panel="snapshots" role="tabpanel" aria-labelledby="tab-btn-snapshots">
         <section class="card snapshots-panel">
           <div class="list-heading"><h3>历史快照</h3><span data-snapshot-count class="hint"></span></div>
           <p class="hint snapshot-empty" data-no-snapshots>首个版本通过核验后，快照会出现在这里。</p>
           <ul class="snapshot-list" data-snapshots></ul>
           <p class="message" data-copy-feedback role="status"></p>
         </section>
+      </section>
 
-        <details class="card comment-settings" data-comments open>
-          <summary>文章评论 <a class="comments-jump" href="/console/comments" data-console-comments>前往评论管理页 →</a></summary>
-          <form data-comment-toggle>
-            <label class="check"><input type="checkbox">开放文章评论</label>
-            <div class="actions">
-              <button type="submit" class="secondary">保存评论设置</button>
-              <p class="message" data-comment-state role="status"></p>
+      <section id="tab-panel-settings" data-site-panel="settings" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>
+        <div class="site-settings-layout">
+          <section class="card site-settings">
+            <div class="list-heading">
+              <div class="heading-with-badge">
+                <h3>站点信息与网关</h3>
+                <span class="dirty-badge" data-info-dirty hidden>有未保存修改</span>
+              </div>
             </div>
-          </form>
-          <div data-comment-embed hidden>
-            <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
-            <label>评论嵌入代码<textarea readonly rows="2" data-comment-code></textarea></label>
-            <button type="button" class="secondary" data-comment-copy>复制代码</button>
+            <form class="site-info" data-site-info>
+              <h4>基本信息</h4>
+              <p class="hint">站点标识 <code data-identifier></code></p>
+              <div class="field">
+                <div class="label-row">
+                  <label>显示名称</label>
+                  <span class="char-counter" data-name-counter>0/80</span>
+                </div>
+                <input type="text" maxlength="80" autocomplete="off" placeholder="留空默认使用站点标识" data-display-name>
+                <p class="field-error" data-name-error hidden></p>
+              </div>
+              <div class="field">
+                <label>发布来源 <span class="required-mark" aria-hidden="true">*</span></label>
+                <input type="text" required maxlength="260" spellcheck="false" autocapitalize="none" data-edit-source>
+                <p class="field-error" data-source-error hidden></p>
+                <p class="field-consequence" data-source-warning hidden>更改发布来源会立即触发重新抓取核验，文章评论嵌入代码的 data-site 属性也会随之改变。</p>
+              </div>
+              <div class="form-action-bar">
+                <button type="button" class="secondary" data-info-reset hidden>还原</button>
+                <button type="submit" data-info-save>保存站点信息</button>
+                <p class="message" data-info-message role="status"></p>
+              </div>
+            </form>
+            <form class="gateway" data-settings hidden>
+              <div class="list-heading">
+                <h4>公共网关</h4>
+                <span class="status" data-gateway-state>未开启</span>
+              </div>
+              <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <strong>通过公共网关提供已核验版本</strong>
+                  <small class="hint">开启后，原公共网关网址可直接读取当前已核验快照。</small>
+                </span>
+                <input type="checkbox" role="switch" class="toggle-switch" data-enabled>
+              </label>
+              <div class="form-action-bar">
+                <button type="submit" class="secondary">保存网关设置</button>
+                <p class="message" data-message role="status"></p>
+              </div>
+            </form>
+            <p class="hint gateway-unavailable" data-gateway-unavailable hidden>仅单级 .eth 站点可启用公共网关。</p>
+          </section>
+
+          <div class="site-settings-side">
+            <section class="card token-panel" data-site-token-panel aria-labelledby="site-token-title" hidden>
+              <div class="list-heading">
+                <div><h3 id="site-token-title">站点令牌</h3><p class="hint">用于 Kinpage 托管接入或站点 API。</p></div>
+                <button type="button" class="secondary compact" data-site-token-toggle aria-expanded="false" aria-controls="site-token-row">查看令牌</button>
+              </div>
+              <div class="secret-row" id="site-token-row" data-site-token-row hidden>
+                <input class="secret" type="text" data-site-token-value aria-label="站点令牌" readonly spellcheck="false" autocomplete="off">
+                <button type="button" class="secondary compact" data-site-token-copy>复制令牌</button>
+              </div>
+              <p class="message" data-site-token-feedback role="status"></p>
+            </section>
+
+            <section class="card site-danger-card" aria-label="危险操作">
+              <h3>危险操作</h3>
+              <ul class="danger-impact-list">
+                <li>删除站点登记与历史快照索引</li>
+                <li>清除全部文章评论与通知绑定</li>
+                <li>Kubo 节点已固定的底层文件会保留</li>
+              </ul>
+              <div class="actions site-removal">
+                <button type="button" class="secondary danger-button" data-delete-site>删除站点</button>
+                <p class="message" data-delete-message role="status"></p>
+              </div>
+            </section>
           </div>
-          <div class="actions">
-            <label>留言状态
-              <select data-comment-filter>
-                <option value="pending">待审核</option>
-                <option value="approved">已公开</option>
-                <option value="hidden">已隐藏</option>
-              </select>
-            </label>
-            <button type="button" class="secondary" data-comment-refresh>刷新留言</button>
-          </div>
-          <p class="message" data-comment-feedback role="status"></p>
-          <ul class="comment-queue" data-comment-list></ul>
-          <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
-          <section class="telegram-review" data-comment-telegram hidden>
-            <h4>Telegram 审核</h4>
+        </div>
+      </section>
+
+      <section id="tab-panel-comments" data-site-panel="comments" role="tabpanel" aria-labelledby="tab-btn-comments" hidden>
+        <div class="comment-settings" data-comments>
+          <section class="card comment-moderation-card">
+            <div class="list-heading">
+              <h3>文章评论</h3>
+              <a class="comments-jump" href="/console/comments" data-console-comments>前往评论管理页 →</a>
+            </div>
+            <form data-comment-toggle>
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <strong>开放文章评论</strong>
+                  <small class="hint">开启后生成嵌入脚本，读者提交的留言需审核后公开。</small>
+                </span>
+                <input type="checkbox" role="switch" class="toggle-switch">
+              </label>
+              <div class="actions">
+                <button type="submit" class="secondary">保存评论设置</button>
+                <p class="message" data-comment-state role="status"></p>
+              </div>
+            </form>
+            <div data-comment-embed hidden>
+              <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
+              <label>评论嵌入代码<textarea readonly rows="3" data-comment-code></textarea></label>
+              <button type="button" class="secondary" data-comment-copy>复制代码</button>
+            </div>
+            <div class="actions">
+              <label>留言状态
+                <select data-comment-filter>
+                  <option value="pending">待审核</option>
+                  <option value="approved">已公开</option>
+                  <option value="hidden">已隐藏</option>
+                </select>
+              </label>
+              <button type="button" class="secondary" data-comment-refresh>刷新留言</button>
+            </div>
+            <p class="message" data-comment-feedback role="status"></p>
+            <ul class="comment-queue" data-comment-list></ul>
+            <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
+          </section>
+
+          <section class="card telegram-review" data-comment-telegram hidden>
+            <h3>Telegram 审核</h3>
             <p class="hint" data-telegram-bot-state>正在读取 Telegram 设置…</p>
             <form data-telegram-bot-form hidden>
               <label>BotFather 令牌
@@ -604,55 +807,8 @@
             </div>
             <p class="message" data-telegram-feedback role="status"></p>
           </section>
-        </details>
-      </div>
-
-      <div class="site-detail-side">
-        <section class="card token-panel" data-site-token-panel aria-labelledby="site-token-title" hidden>
-          <div class="list-heading">
-            <div><h3 id="site-token-title">站点令牌</h3><p class="hint">用于 Kinpage 托管接入或站点 API。</p></div>
-            <button type="button" class="secondary compact" data-site-token-toggle aria-expanded="false" aria-controls="site-token-row">查看令牌</button>
-          </div>
-          <div class="secret-row" id="site-token-row" data-site-token-row hidden>
-            <input class="secret" type="text" data-site-token-value aria-label="站点令牌" readonly spellcheck="false" autocomplete="off">
-            <button type="button" class="secondary compact" data-site-token-copy>复制令牌</button>
-          </div>
-          <p class="message" data-site-token-feedback role="status"></p>
-        </section>
-
-        <section class="card site-settings">
-          <h3>站点设置</h3>
-          <form class="site-info" data-site-info>
-            <h4>站点信息</h4>
-            <p class="hint">站点标识 <code data-identifier></code></p>
-            <label>显示名称<input type="text" maxlength="80" autocomplete="off" data-display-name></label>
-            <label>发布来源<input type="text" required maxlength="260" spellcheck="false" autocapitalize="none" data-edit-source></label>
-            <div class="actions">
-              <button type="submit" class="secondary">保存站点信息</button>
-              <p class="message" data-info-message role="status"></p>
-            </div>
-          </form>
-          <form class="gateway" data-settings hidden>
-            <h4>公共网关</h4>
-            <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
-            <label class="check"><input type="checkbox" data-enabled>通过公共网关提供已核验版本</label>
-            <p class="hint">开启后，原公共网关网址可读取已核验快照。</p>
-            <div class="actions">
-              <button type="submit" class="secondary">保存网关设置</button>
-              <p class="message" data-message role="status"></p>
-            </div>
-          </form>
-          <p class="hint gateway-unavailable" data-gateway-unavailable hidden>仅单级 .eth 站点可启用公共网关。</p>
-          <section class="site-danger-zone" aria-label="危险操作">
-            <h4>危险操作</h4>
-            <p class="hint">删除后将清除站点登记与评论数据。</p>
-            <div class="actions site-removal">
-              <button type="button" class="secondary danger-button" data-delete-site>删除站点</button>
-              <p class="message" data-delete-message role="status"></p>
-            </div>
-          </section>
-        </section>
-      </div>
+        </div>
+      </section>
     </article>
   </template>
 
