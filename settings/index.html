@@ -38,13 +38,14 @@
       <nav aria-label="工作台导航">
         <div class="navigation-group">
           <p>工作区</p>
-          <a href="/console" data-console-link data-view="overview"><img src="/assets/icons/dashboard.svg" width="18" height="18" alt="">概览</a>
-          <a href="/console/sites" data-console-link data-view="directory"><img src="/assets/icons/sites.svg" width="18" height="18" alt="">站点</a>
+          <a href="/console" data-console-link data-view="overview"><img src="/assets/icons/dashboard.svg" width="18" height="18" alt=""><span>概览</span></a>
+          <a href="/console/sites" data-console-link data-view="directory"><img src="/assets/icons/sites.svg" width="18" height="18" alt=""><span>站点</span></a>
+          <a href="/console/comments" data-console-link data-view="comments"><img src="/assets/icons/comments.svg" width="18" height="18" alt=""><span>评论管理</span><span class="nav-badge" id="nav-pending-comments" hidden>0</span></a>
         </div>
         <div class="navigation-group">
           <p>账户</p>
-          <a href="/console/access" data-console-link data-view="access"><img src="/assets/icons/keys.svg" width="18" height="18" alt="">访问与开通</a>
-          <a href="/admin" data-console-link data-view="admin" id="admin-navigation" hidden>超级管理员</a>
+          <a href="/console/access" data-console-link data-view="access"><img src="/assets/icons/keys.svg" width="18" height="18" alt=""><span>访问与开通</span></a>
+          <a href="/admin" data-console-link data-view="admin" id="admin-navigation" hidden><img src="/assets/icons/plugins.svg" width="18" height="18" alt=""><span>超级管理员</span></a>
         </div>
       </nav>
       <a class="console-help" href="/#workflow">接入指南</a>
@@ -53,6 +54,23 @@
     <div class="console-content">
       <p id="session-message" class="message" role="status"></p>
       <section class="login-layout" id="login-panel" aria-labelledby="login-title">
+        <div class="login-pin" aria-hidden="true">
+          <svg class="login-pin-svg" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="23.5" cy="33.5" rx="6.5" ry="1.8" class="pin-shadow" />
+            <circle cx="20" cy="33" r="2.3" class="pin-hole" />
+            <g class="pin-body">
+              <line x1="20" y1="32.5" x2="20" y2="23.5" class="pin-needle" />
+              <rect x="11.5" y="19.5" width="17" height="4" rx="2" class="pin-cap" />
+              <path d="M15.5 19.5 L16.8 11.5 L23.2 11.5 L24.5 19.5 Z" class="pin-stem" />
+              <rect x="12.5" y="7" width="15" height="5" rx="2.5" class="pin-cap" />
+              <line x1="14.5" y1="9" x2="21.5" y2="9" class="pin-highlight" />
+            </g>
+          </svg>
+        </div>
+        <span class="pin-corner pin-corner-tl" aria-hidden="true"></span>
+        <span class="pin-corner pin-corner-tr" aria-hidden="true"></span>
+        <span class="pin-corner pin-corner-bl" aria-hidden="true"></span>
+        <span class="pin-corner pin-corner-br" aria-hidden="true"></span>
         <div class="login-main">
           <header class="login-heading">
             <h1 id="login-title" tabindex="-1">登录 {{.Name}}</h1>
@@ -98,18 +116,9 @@
 
           <div class="login-links">
             <a class="login-guide" href="/#workflow">查看接入指南</a>
+            <span class="pin-anchor-tag" aria-hidden="true"><span class="pin-anchor-dot"></span>IPFS PIN</span>
           </div>
         </div>
-
-        <aside class="login-preview" aria-label="站点访问示例">
-          <div class="login-example">
-            <span class="example-label">发布来源</span>
-            <code>example.eth</code>
-            <div class="example-connector" aria-hidden="true"><span>↓</span></div>
-            <span class="example-label">托管网址</span>
-            <code class="example-address">example--pin.example</code>
-          </div>
-        </aside>
       </section>
 
       <header class="page-heading" id="page-heading" hidden>
@@ -186,6 +195,7 @@
             <aside class="card quick-actions" aria-labelledby="quick-actions-title">
               <h2 id="quick-actions-title">快捷操作</h2>
               <a href="/activate" data-console-link>登记发布来源<small>已发布的 ENS 或 IPNS 站点</small></a>
+              <a href="/console/comments" data-console-link>评论管理<small>集中审核站点留言与开关设置</small></a>
               <a href="/console/access" data-console-link><span id="quick-account-label">访问与开通</span><small id="quick-account-hint">账户与客户开通码</small></a>
             </aside>
           </div>
@@ -219,6 +229,13 @@
           <p class="hint resource-count" role="status" id="site-list-message"></p>
           <table class="resource-table" id="site-table">
             <caption class="sr-only">已登记站点</caption>
+            <colgroup>
+              <col class="col-site">
+              <col class="col-source">
+              <col class="col-status">
+              <col class="col-url">
+              <col class="col-checked">
+            </colgroup>
             <thead><tr><th scope="col">站点</th><th scope="col">发布来源</th><th scope="col">托管状态</th><th scope="col">站点网址</th><th scope="col">上次检查</th></tr></thead>
             <tbody id="site-list"></tbody>
           </table>
@@ -232,6 +249,60 @@
         <section id="detail-panel" aria-label="站点详情" hidden>
           <a class="back-link" href="/console/sites" data-console-link>← 所有站点</a>
           <div id="sites"></div>
+        </section>
+
+        <section class="comments-layout" id="comments-panel" aria-label="评论管理" hidden>
+          <div class="comments-main">
+            <section class="card comments-toolbar-card" aria-label="评论筛选">
+              <div class="comments-toolbar-top">
+                <div class="comment-tabs" role="group" aria-label="评论状态筛选">
+                  <button type="button" data-comment-tab="pending" aria-pressed="true">待审核 <span class="tab-count" data-tab-count>0</span></button>
+                  <button type="button" data-comment-tab="approved" aria-pressed="false">已公开 <span class="tab-count" data-tab-count>0</span></button>
+                  <button type="button" data-comment-tab="hidden" aria-pressed="false">已隐藏 <span class="tab-count" data-tab-count>0</span></button>
+                  <button type="button" data-comment-tab="all" aria-pressed="false">全部 <span class="tab-count" data-tab-count>0</span></button>
+                </div>
+                <button type="button" class="secondary compact" id="comments-refresh">刷新</button>
+              </div>
+              <div class="comments-filters">
+                <div>
+                  <label class="sr-only" for="comments-site-filter">按站点筛选</label>
+                  <select id="comments-site-filter"><option value="">全部站点</option></select>
+                </div>
+                <div>
+                  <label class="sr-only" for="comments-search">搜索留言</label>
+                  <input id="comments-search" type="search" placeholder="搜索留言内容、读者昵称或文章 ID" spellcheck="false" autocomplete="off">
+                </div>
+              </div>
+            </section>
+
+            <section class="card comments-queue-card" aria-label="评论审核队列">
+              <p class="message" id="comments-feedback" role="status"></p>
+              <ul class="moderation-list" id="moderation-list"></ul>
+              <div class="empty-panel" id="comments-empty" hidden>
+                <h2>暂无符合条件的留言</h2>
+                <p class="hint">切换到其他状态标签，或在右侧开启对应站点的文章评论。</p>
+              </div>
+            </section>
+          </div>
+
+          <aside class="comments-side" aria-label="站点评论设置">
+            <section class="card" id="comments-sites-card" aria-labelledby="comments-sites-title">
+              <div class="list-heading">
+                <h2 id="comments-sites-title">站点评论状态</h2>
+              </div>
+              <p class="hint">点击站点名称可筛选该站点留言，也可直接开关评论。</p>
+              <ul class="comments-site-list" id="comments-site-list"></ul>
+            </section>
+
+            <section class="card" id="comments-page-embed" aria-labelledby="comments-page-embed-title" hidden>
+              <h2 id="comments-page-embed-title">评论嵌入代码</h2>
+              <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
+              <textarea id="comments-page-embed-code" readonly rows="4"></textarea>
+              <div class="actions">
+                <button type="button" class="secondary compact" id="comments-page-embed-copy">复制代码</button>
+              </div>
+            </section>
+          </aside>
         </section>
 
         <section class="account-panel" id="account-panel" aria-label="访问与开通" hidden>
@@ -261,33 +332,34 @@
 
         <section class="admin-panel" id="admin-panel" aria-label="超级管理员" hidden>
           <div class="admin-grid">
-            <section class="card" aria-labelledby="admin-sites-title">
+            <section class="card admin-summary-card" aria-labelledby="admin-sites-title">
               <h2 id="admin-sites-title">全站站点</h2>
               <dl class="admin-metrics">
                 <div><dt>已登记</dt><dd id="admin-site-count">0</dd></div>
                 <div><dt>可访问</dt><dd id="admin-ready-count">0</dd></div>
               </dl>
               <div class="actions">
-                <a href="/console/sites" data-console-link>管理全部站点</a>
+                <a class="button secondary compact" href="/console/sites" data-console-link>管理站点</a>
+                <a class="button secondary compact" href="/console/comments" data-console-link>评论审核</a>
                 <a href="/activate" data-console-link>登记站点</a>
               </div>
             </section>
             <section class="card operator-card" id="operator" aria-labelledby="operator-title">
-            <h2 id="operator-title">客户开通</h2>
-            <p class="hint">生成有效期 7 天的一次性开通码。</p>
-            <div class="actions">
-              <button type="button" id="issue-code">生成开通码</button>
-              <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
-            </div>
-            <div id="issue-result" hidden>
-              <label for="issued-activation-code">新开通码</label>
-              <div class="secret-row">
-                <input id="issued-activation-code" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
-                <button type="button" class="secondary" id="copy-activation-code">复制</button>
+              <h2 id="operator-title">客户开通</h2>
+              <p class="hint">生成有效期 7 天的一次性开通码。</p>
+              <div id="issue-result" hidden>
+                <label for="issued-activation-code">新开通码</label>
+                <div class="secret-row">
+                  <input id="issued-activation-code" class="secret" type="text" readonly spellcheck="false" autocomplete="off">
+                  <button type="button" class="secondary compact" id="copy-activation-code">复制</button>
+                </div>
+                <p class="hint" id="activation-expiry"></p>
               </div>
-              <p class="hint" id="activation-expiry"></p>
-            </div>
-            <p class="message" id="issue-message" role="status"></p>
+              <p class="message" id="issue-message" role="status"></p>
+              <div class="actions">
+                <button type="button" class="compact" id="issue-code">生成开通码</button>
+                <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
+              </div>
             </section>
           </div>
 
@@ -447,134 +519,142 @@
         </dl>
       </section>
 
-      <section class="card token-panel" data-site-token-panel aria-labelledby="site-token-title" hidden>
-        <div class="list-heading">
-          <div><h3 id="site-token-title">站点令牌</h3><p class="hint">用于在 Kinpage 接入托管或调用站点 API。</p></div>
-          <button type="button" class="secondary" data-site-token-toggle aria-expanded="false" aria-controls="site-token-row">查看令牌</button>
-        </div>
-        <div class="secret-row" id="site-token-row" data-site-token-row hidden>
-          <input class="secret" type="text" data-site-token-value aria-label="站点令牌" readonly spellcheck="false" autocomplete="off">
-          <button type="button" class="secondary" data-site-token-copy>复制令牌</button>
-        </div>
-        <p class="message" data-site-token-feedback role="status"></p>
-      </section>
-
-      <section class="card snapshots-panel">
-        <div class="list-heading"><h3>历史快照</h3><span data-snapshot-count class="hint"></span></div>
-        <p class="hint snapshot-empty" data-no-snapshots>首个版本通过核验后，快照会出现在这里。</p>
-        <ul class="snapshot-list" data-snapshots></ul>
-        <p class="message" data-copy-feedback role="status"></p>
-      </section>
-
-      <section class="card site-settings">
-        <h3>站点设置</h3>
-        <form class="site-info" data-site-info>
-          <h4>站点信息</h4>
-          <p class="hint">站点标识 <code data-identifier></code></p>
-          <label>显示名称<input type="text" maxlength="80" autocomplete="off" data-display-name></label>
-          <label>发布来源<input type="text" required maxlength="260" spellcheck="false" autocapitalize="none" data-edit-source></label>
-          <div class="actions">
-            <button type="submit" class="secondary">保存站点信息</button>
-            <p class="message" data-info-message role="status"></p>
-          </div>
-        </form>
-        <form class="gateway" data-settings hidden>
-          <h4>公共网关</h4>
-          <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
-          <label class="check"><input type="checkbox" data-enabled>通过公共网关提供已核验版本</label>
-          <p class="hint">开启后，原公共网关网址可读取已核验快照。</p>
-          <div class="actions">
-            <button type="submit" class="secondary">保存网关设置</button>
-            <p class="message" data-message role="status"></p>
-          </div>
-        </form>
-        <p class="hint gateway-unavailable" data-gateway-unavailable hidden>仅单级 .eth 站点可启用公共网关。</p>
-        <section class="wallet-setting" aria-label="站点钱包">
-          <h4>站点钱包</h4>
-          <p data-owner class="wallet-address" hidden></p>
-          <button type="button" data-bind-wallet class="secondary" hidden>关联钱包</button>
-          <p class="message" data-wallet-feedback role="status"></p>
+      <div class="site-detail-main">
+        <section class="card snapshots-panel">
+          <div class="list-heading"><h3>历史快照</h3><span data-snapshot-count class="hint"></span></div>
+          <p class="hint snapshot-empty" data-no-snapshots>首个版本通过核验后，快照会出现在这里。</p>
+          <ul class="snapshot-list" data-snapshots></ul>
+          <p class="message" data-copy-feedback role="status"></p>
         </section>
-        <section class="wallet-setting" data-social-setting aria-label="站点社交账号" hidden>
-          <h4>已关联的社交账号</h4>
-          <ul class="site-social-accounts" data-social-accounts></ul>
-        </section>
-        <p class="message" data-social-feedback role="status"></p>
-        <div class="actions site-removal">
-          <button type="button" class="secondary" data-delete-site>删除站点</button>
-          <p class="message" data-delete-message role="status"></p>
-        </div>
-      </section>
 
-      <details class="card comment-settings" data-comments>
-        <summary>文章评论</summary>
-        <form data-comment-toggle>
-          <label class="check"><input type="checkbox">开放文章评论</label>
-          <div class="actions">
-            <button type="submit" class="secondary">保存评论设置</button>
-            <p class="message" data-comment-state role="status"></p>
-          </div>
-        </form>
-        <div data-comment-embed hidden>
-          <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
-          <label>评论嵌入代码<textarea readonly rows="2" data-comment-code></textarea></label>
-          <button type="button" class="secondary" data-comment-copy>复制代码</button>
-        </div>
-        <div class="actions">
-          <label>留言状态
-            <select data-comment-filter>
-              <option value="pending">待审核</option>
-              <option value="approved">已公开</option>
-              <option value="hidden">已隐藏</option>
-            </select>
-          </label>
-          <button type="button" class="secondary" data-comment-refresh>刷新留言</button>
-        </div>
-        <p class="message" data-comment-feedback role="status"></p>
-        <ul class="comment-queue" data-comment-list></ul>
-        <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
-        <section class="telegram-review" data-comment-telegram hidden>
-          <h4>Telegram 审核</h4>
-          <p class="hint" data-telegram-bot-state>正在读取 Telegram 设置…</p>
-          <form data-telegram-bot-form hidden>
-            <label>BotFather 令牌
-              <input type="password" data-telegram-bot-token autocomplete="off" spellcheck="false" required maxlength="160">
-            </label>
-            <button type="submit" class="secondary">保存 Bot</button>
-          </form>
-          <div class="actions">
-            <button type="button" class="secondary" data-telegram-refresh>刷新 Telegram 设置</button>
-            <button type="button" class="secondary" data-telegram-remove-bot hidden>移除本站 Bot</button>
-          </div>
-          <div data-telegram-channel-settings hidden>
-            <p class="hint" data-telegram-channel>正在读取频道设置…</p>
-            <label>公开频道用户名（选填）
-              <input type="text" data-telegram-public-channel placeholder="@频道用户名" autocomplete="off" spellcheck="false">
-            </label>
-            <p class="hint">待审核留言会对公开频道的读者可见。</p>
+        <details class="card comment-settings" data-comments open>
+          <summary>文章评论 <a class="comments-jump" href="/console/comments" data-console-comments>前往评论管理页 →</a></summary>
+          <form data-comment-toggle>
+            <label class="check"><input type="checkbox">开放文章评论</label>
             <div class="actions">
-              <button type="button" class="secondary" data-telegram-generate>生成绑定命令</button>
-              <button type="button" class="secondary" data-telegram-unbind hidden>解除绑定</button>
+              <button type="submit" class="secondary">保存评论设置</button>
+              <p class="message" data-comment-state role="status"></p>
             </div>
-            <div data-telegram-pairing hidden>
-              <p class="hint" data-telegram-instruction></p>
-              <label>绑定命令<input readonly type="text" data-telegram-command></label>
-              <button type="button" class="secondary" data-telegram-copy>复制命令</button>
-            </div>
-            <form data-telegram-reviewers hidden>
-              <label>审核人的 Telegram 数字用户 ID
-                <textarea rows="2" data-telegram-ids placeholder="每行一个 ID"></textarea>
-              </label>
-              <button type="submit" class="secondary">保存审核人</button>
-            </form>
-            <div class="actions" data-telegram-delivery hidden>
-              <p class="hint" data-telegram-failed></p>
-              <button type="button" class="secondary" data-telegram-retry>重试失败通知</button>
-            </div>
+          </form>
+          <div data-comment-embed hidden>
+            <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
+            <label>评论嵌入代码<textarea readonly rows="2" data-comment-code></textarea></label>
+            <button type="button" class="secondary" data-comment-copy>复制代码</button>
           </div>
-          <p class="message" data-telegram-feedback role="status"></p>
+          <div class="actions">
+            <label>留言状态
+              <select data-comment-filter>
+                <option value="pending">待审核</option>
+                <option value="approved">已公开</option>
+                <option value="hidden">已隐藏</option>
+              </select>
+            </label>
+            <button type="button" class="secondary" data-comment-refresh>刷新留言</button>
+          </div>
+          <p class="message" data-comment-feedback role="status"></p>
+          <ul class="comment-queue" data-comment-list></ul>
+          <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
+          <section class="telegram-review" data-comment-telegram hidden>
+            <h4>Telegram 审核</h4>
+            <p class="hint" data-telegram-bot-state>正在读取 Telegram 设置…</p>
+            <form data-telegram-bot-form hidden>
+              <label>BotFather 令牌
+                <input type="password" data-telegram-bot-token autocomplete="off" spellcheck="false" required maxlength="160">
+              </label>
+              <button type="submit" class="secondary">保存 Bot</button>
+            </form>
+            <div class="actions">
+              <button type="button" class="secondary" data-telegram-refresh>刷新 Telegram 设置</button>
+              <button type="button" class="secondary" data-telegram-remove-bot hidden>移除本站 Bot</button>
+            </div>
+            <div data-telegram-channel-settings hidden>
+              <p class="hint" data-telegram-channel>正在读取频道设置…</p>
+              <label>公开频道用户名（选填）
+                <input type="text" data-telegram-public-channel placeholder="@频道用户名" autocomplete="off" spellcheck="false">
+              </label>
+              <p class="hint">待审核留言会对公开频道的读者可见。</p>
+              <div class="actions">
+                <button type="button" class="secondary" data-telegram-generate>生成绑定命令</button>
+                <button type="button" class="secondary" data-telegram-unbind hidden>解除绑定</button>
+              </div>
+              <div data-telegram-pairing hidden>
+                <p class="hint" data-telegram-instruction></p>
+                <label>绑定命令<input readonly type="text" data-telegram-command></label>
+                <button type="button" class="secondary" data-telegram-copy>复制命令</button>
+              </div>
+              <form data-telegram-reviewers hidden>
+                <label>审核人的 Telegram 数字用户 ID
+                  <textarea rows="2" data-telegram-ids placeholder="每行一个 ID"></textarea>
+                </label>
+                <button type="submit" class="secondary">保存审核人</button>
+              </form>
+              <div class="actions" data-telegram-delivery hidden>
+                <p class="hint" data-telegram-failed></p>
+                <button type="button" class="secondary" data-telegram-retry>重试失败通知</button>
+              </div>
+            </div>
+            <p class="message" data-telegram-feedback role="status"></p>
+          </section>
+        </details>
+      </div>
+
+      <div class="site-detail-side">
+        <section class="card token-panel" data-site-token-panel aria-labelledby="site-token-title" hidden>
+          <div class="list-heading">
+            <div><h3 id="site-token-title">站点令牌</h3><p class="hint">用于 Kinpage 托管接入或站点 API。</p></div>
+            <button type="button" class="secondary compact" data-site-token-toggle aria-expanded="false" aria-controls="site-token-row">查看令牌</button>
+          </div>
+          <div class="secret-row" id="site-token-row" data-site-token-row hidden>
+            <input class="secret" type="text" data-site-token-value aria-label="站点令牌" readonly spellcheck="false" autocomplete="off">
+            <button type="button" class="secondary compact" data-site-token-copy>复制令牌</button>
+          </div>
+          <p class="message" data-site-token-feedback role="status"></p>
         </section>
-      </details>
+
+        <section class="card site-settings">
+          <h3>站点设置</h3>
+          <form class="site-info" data-site-info>
+            <h4>站点信息</h4>
+            <p class="hint">站点标识 <code data-identifier></code></p>
+            <label>显示名称<input type="text" maxlength="80" autocomplete="off" data-display-name></label>
+            <label>发布来源<input type="text" required maxlength="260" spellcheck="false" autocapitalize="none" data-edit-source></label>
+            <div class="actions">
+              <button type="submit" class="secondary">保存站点信息</button>
+              <p class="message" data-info-message role="status"></p>
+            </div>
+          </form>
+          <form class="gateway" data-settings hidden>
+            <h4>公共网关</h4>
+            <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
+            <label class="check"><input type="checkbox" data-enabled>通过公共网关提供已核验版本</label>
+            <p class="hint">开启后，原公共网关网址可读取已核验快照。</p>
+            <div class="actions">
+              <button type="submit" class="secondary">保存网关设置</button>
+              <p class="message" data-message role="status"></p>
+            </div>
+          </form>
+          <p class="hint gateway-unavailable" data-gateway-unavailable hidden>仅单级 .eth 站点可启用公共网关。</p>
+          <section class="wallet-setting" aria-label="站点钱包">
+            <h4>站点钱包</h4>
+            <p data-owner class="wallet-address" hidden></p>
+            <button type="button" data-bind-wallet class="secondary" hidden>关联钱包</button>
+            <p class="message" data-wallet-feedback role="status"></p>
+          </section>
+          <section class="wallet-setting" data-social-setting aria-label="站点社交账号" hidden>
+            <h4>已关联的社交账号</h4>
+            <ul class="site-social-accounts" data-social-accounts></ul>
+          </section>
+          <p class="message" data-social-feedback role="status"></p>
+          <section class="wallet-setting site-danger-zone" aria-label="危险操作">
+            <h4>危险操作</h4>
+            <p class="hint">删除后将清除站点登记与评论数据。</p>
+            <div class="actions site-removal">
+              <button type="button" class="secondary danger-button" data-delete-site>删除站点</button>
+              <p class="message" data-delete-message role="status"></p>
+            </div>
+          </section>
+        </section>
+      </div>
     </article>
   </template>
 

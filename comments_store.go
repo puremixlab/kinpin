@@ -34,6 +34,27 @@ type commentPage struct {
 	Before   string    `json:"before,omitempty"`
 }
 
+type commentCountsView struct {
+	Pending  int `json:"pending"`
+	Approved int `json:"approved"`
+	Hidden   int `json:"hidden"`
+}
+
+func countComments(entry site) commentCountsView {
+	var counts commentCountsView
+	for _, c := range entry.Comments {
+		switch c.Status {
+		case commentPending:
+			counts.Pending++
+		case commentApproved:
+			counts.Approved++
+		case commentHidden:
+			counts.Hidden++
+		}
+	}
+	return counts
+}
+
 func (s *siteStore) setCommentsEnabled(slug string, enabled bool) (site, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

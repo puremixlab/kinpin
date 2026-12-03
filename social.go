@@ -275,7 +275,7 @@ func safeSocialReturn(value string) string {
 		return "/console"
 	}
 	switch u.Path {
-	case "/activate", "/console", "/console/access":
+	case "/activate", "/console", "/console/access", "/console/comments":
 		return u.Path
 	case "/console/sites", "/settings":
 		slug := u.Query().Get("site")

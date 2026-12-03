@@ -45,8 +45,9 @@ type snapshotView struct {
 }
 
 type siteView struct {
-	CommentsEnabled         bool           `json:"commentsEnabled,omitempty"`
-	TelegramReviewAvailable bool           `json:"telegramReviewAvailable,omitempty"`
+	CommentsEnabled         bool               `json:"commentsEnabled,omitempty"`
+	CommentCounts           *commentCountsView `json:"commentCounts,omitempty"`
+	TelegramReviewAvailable bool               `json:"telegramReviewAvailable,omitempty"`
 	Slug                    string         `json:"slug"`
 	DisplayName             string         `json:"displayName,omitempty"`
 	Source                  string         `json:"source"`
@@ -292,19 +293,22 @@ func (s *hostingHandler) visibleSite(r *http.Request) (site, bool) {
 	return site{}, false
 }
 
+func (s *hostingHandler) visibleEntries(access siteAccess) []site {
+	if access.slug != "" {
+		if entry, ok := s.store.get(access.slug); ok {
+			return []site{entry}
+		}
+		return nil
+	}
+	return s.store.list(access.canView)
+}
+
 func (s *hostingHandler) listSites(w http.ResponseWriter, r *http.Request) {
 	access := accessForRequest(r)
 	if access.admin {
 		w.Header().Set("X-Kinpin-Access", "administrator")
 	}
-	var entries []site
-	if access.slug != "" {
-		if entry, ok := s.store.get(access.slug); ok {
-			entries = []site{entry}
-		}
-	} else {
-		entries = s.store.list(access.canView)
-	}
+	entries := s.visibleEntries(access)
 	views := make([]siteView, 0, len(entries))
 	for _, entry := range entries {
 		views = append(views, s.view(entry))
@@ -537,6 +541,10 @@ func (s *hostingHandler) view(entry site) siteView {
 		Status: "pending", URL: s.siteURL(entry.Slug), SwarmPeerID: s.swarmPeerID,
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),
+	}
+	if len(entry.Comments) > 0 {
+		counts := countComments(entry)
+		view.CommentCounts = &counts
 	}
 	if host := s.cfg.ensGatewayHost(entry.Source); host != "" {
 		view.Gateway = &gatewayView{URL: "https://" + host + "/", Enabled: entry.GatewayEnabled}

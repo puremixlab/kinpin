@@ -125,3 +125,86 @@ func TestCommentsAcrossGatewayOrigins(t *testing.T) {
 		})
 	}
 }
+
+func TestCrossSiteCommentsModerationAPI(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "sites.sqlite")
+	store := openTestSiteStore(t, file)
+	if _, _, err := store.add("alpha", "alpha.eth"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.add("beta", "beta.eth"); err != nil {
+		t.Fatal(err)
+	}
+	ownerToken := "kp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	hash, _ := customerTokenHash(ownerToken)
+	if err := store.setToken("alpha", storedSiteToken{hash: hash}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.setCommentsEnabled("alpha", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.setCommentsEnabled("beta", true); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, err := store.addComment("alpha", comment{
+		ID: "11111111-1111-4111-8111-111111111111", ArticleID: "post-1", Name: "Alice", Body: "Alpha pending comment", Status: commentPending, CreatedAt: now.Add(-2 * time.Minute),
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.addComment("beta", comment{
+		ID: "22222222-2222-4222-8222-222222222222", ArticleID: "post-2", Name: "Bob", Body: "Beta pending comment", Status: commentPending, CreatedAt: now.Add(-1 * time.Minute),
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.addComment("alpha", comment{
+		ID: "33333333-3333-4333-8333-333333333333", ArticleID: "post-3", Name: "Cara", Body: "Alpha approved", Status: commentApproved, CreatedAt: now,
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	base, _ := url.Parse("https://hosting.example")
+	adminToken := strings.Repeat("m", 32)
+	h := newHandler(config{baseURL: base, token: adminToken}, store, newTracker(store, &testNode{}, time.Minute, time.Minute), http.DefaultTransport)
+
+	getMod := func(tok, query string, want int) siteCommentModerationPage {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, base.String()+"/api/v1/sites/comments"+query, nil)
+		if tok != "" {
+			r.Header.Set("Authorization", "Bearer "+tok)
+		}
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, r)
+		if out.Code != want {
+			t.Fatalf("GET /api/v1/sites/comments%s got %d, want %d: %s", query, out.Code, want, out.Body.String())
+		}
+		var page siteCommentModerationPage
+		if want == http.StatusOK {
+			if err := json.Unmarshal(out.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return page
+	}
+
+	getMod("", "", http.StatusUnauthorized)
+
+	// Admin sees newest pending comments across both sites.
+	allPending := getMod(adminToken, "?status=pending", http.StatusOK)
+	if len(allPending.Comments) != 2 || allPending.Comments[0].SiteSlug != "beta" || allPending.Comments[1].SiteSlug != "alpha" ||
+		allPending.Counts.Pending != 2 || allPending.Counts.Approved != 1 {
+		t.Fatalf("unexpected admin cross-site moderation payload: %+v", allPending)
+	}
+
+	// Query filter matches across body/name/article/site.
+	filtered := getMod(adminToken, "?status=all&q=Alice", http.StatusOK)
+	if len(filtered.Comments) != 1 || filtered.Comments[0].SiteSlug != "alpha" {
+		t.Fatalf("expected Alice comment only, got %+v", filtered.Comments)
+	}
+
+	// Site token owner only sees their own site's comments.
+	ownerPending := getMod(ownerToken, "?status=pending", http.StatusOK)
+	if len(ownerPending.Comments) != 1 || ownerPending.Comments[0].SiteSlug != "alpha" || ownerPending.Counts.Pending != 1 {
+		t.Fatalf("owner must only see alpha comments, got %+v", ownerPending)
+	}
+}

@@ -36,7 +36,7 @@ func TestPublicLandingAndWorkbenchRoutes(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/activate", "/console", "/console/sites", "/console/access", "/settings"} {
+	for _, path := range []string{"/activate", "/admin", "/console", "/console/sites", "/console/comments", "/console/access", "/settings"} {
 		if res := get(path, nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `src="/settings.js"`) {
 			t.Errorf("%s should open the workbench shell, got %d", path, res.Code)
 		}

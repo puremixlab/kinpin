@@ -2,6 +2,7 @@ import { renderSite, siteDisplayName, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 import { applyBrand, setupBrandEditor } from './brand.js';
 import { setupSocialEditor } from './social-admin.js';
+import { setupCommentsPage } from './comments-page.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -93,6 +94,13 @@ const socialEditor = setupSocialEditor({
   copySecret,
   onSave: () => refreshAuthOptions(),
 });
+const commentsPage = setupCommentsPage({
+  api,
+  message,
+  flashCopied,
+  onSiteUpdate,
+  siteHref,
+});
 
 const pageCopy = {
   activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
@@ -103,6 +111,7 @@ const pageCopy = {
   detail: ['站点详情', ''],
   overview: ['概览', ''],
   directory: ['站点', ''],
+  comments: ['评论管理', '集中审核读者留言与配置评论开关。'],
   access: ['访问与开通', ''],
   admin: ['超级管理员', ''],
 };
@@ -198,6 +207,7 @@ function consolePage() {
   switch (location.pathname) {
     case '/activate': return 'activate';
     case '/admin': return 'admin';
+    case '/console/comments': return 'comments';
     case '/console/sites':
     case '/settings': return 'directory';
     case '/console/access': return 'access';
@@ -240,7 +250,7 @@ function showPage(focus = false, initialToken = '') {
   byId('workspace-path').hidden = !signedIn;
   byId('workspace-view').textContent = signedIn ? title : '';
   byId('console-navigation').hidden = !signedIn;
-  byId('view-toolbar').hidden = !signedIn || destination === 'access' || adminPage;
+  byId('view-toolbar').hidden = !signedIn || destination === 'access' || destination === 'comments' || adminPage;
   refreshSites.hidden = Boolean(site);
   for (const link of document.querySelectorAll('[data-view]')) {
     if (link.dataset.view === destination) link.setAttribute('aria-current', 'page');
@@ -275,6 +285,7 @@ function showPage(focus = false, initialToken = '') {
   byId('overview-panel').hidden = !signedIn || destination !== 'overview';
   byId('directory-panel').hidden = !signedIn || destination !== 'directory' || Boolean(site);
   byId('detail-panel').hidden = !site;
+  byId('comments-panel').hidden = !signedIn || destination !== 'comments';
   byId('account-panel').hidden = !signedIn || destination !== 'access';
   byId('account-identity').textContent = signedIn ? identity : '';
   byId('social-claim-panel').hidden = !socialProvider;
@@ -291,6 +302,7 @@ function showPage(focus = false, initialToken = '') {
     brandEditor.load();
     socialEditor.load();
   }
+  if (signedIn) commentsPage.syncNavBadgeFromSites(siteEntries);
   sites.replaceChildren();
   if (site) {
     const card = renderSite(site, {
@@ -309,6 +321,9 @@ function showPage(focus = false, initialToken = '') {
     renderOverview(siteEntries);
   } else if (signedIn && destination === 'directory') {
     renderDirectory(siteEntries);
+  } else if (signedIn && destination === 'comments') {
+    commentsPage.syncSites(siteEntries);
+    commentsPage.load();
   }
   message(workspaceMessage, signedIn && !site && destination === 'directory' && slug ? '当前账户无法访问这个站点。' : '');
   if (focus) activeHeading.focus();
@@ -514,6 +529,12 @@ function bindComments(card, site) {
 
   showCommentEmbed(card, site);
   showEnabled(Boolean(site.commentsEnabled));
+  const commentsJump = card.querySelector('[data-console-comments]');
+  if (commentsJump) {
+    commentsJump.href = '/console/comments?site=' + encodeURIComponent(site.slug);
+    commentsJump.dataset.consoleLink = '';
+    commentsJump.addEventListener('click', event => event.stopPropagation());
+  }
   const commentCopy = part('copy');
   commentCopy.addEventListener('click', async () => {
     try {
@@ -817,6 +838,7 @@ function clearSession() {
   showAdminPassword(false);
   brandEditor.reset();
   socialEditor.reset();
+  commentsPage.reset();
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';

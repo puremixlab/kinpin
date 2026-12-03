@@ -28,6 +28,7 @@ func (s *hostingHandler) registerComments() {
 	s.commentsPublic.HandleFunc("/api/v1/comments/{slug}/{source}/{article}", s.publicComments)
 	s.commentsPublic.HandleFunc("GET /comments.js", commentAsset("widget.js", "text/javascript"))
 	s.commentsPublic.HandleFunc("GET /comments.css", commentAsset("widget.css", "text/css"))
+	s.admin.HandleFunc("GET /api/v1/sites/comments", s.listAllCommentsForReview)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/comments/settings", s.updateCommentSettings)
 	s.admin.HandleFunc("GET /api/v1/sites/{slug}/comments", s.listCommentsForReview)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/comments/{id}", s.reviewComment)
@@ -146,6 +147,89 @@ func (s *hostingHandler) updateCommentSettings(w http.ResponseWriter, r *http.Re
 	}
 	s.telegram.wakeDelivery()
 	writeJSON(w, http.StatusOK, s.view(entry))
+}
+
+type siteCommentItem struct {
+	comment
+	SiteSlug   string `json:"siteSlug"`
+	SiteName   string `json:"siteName,omitempty"`
+	SiteSource string `json:"siteSource"`
+}
+
+type siteCommentModerationPage struct {
+	Comments []siteCommentItem `json:"comments"`
+	Counts   commentCountsView `json:"counts"`
+	Total    int               `json:"total"`
+}
+
+func (s *hostingHandler) listAllCommentsForReview(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	switch status {
+	case "":
+		status = commentPending
+	case commentPending, commentApproved, commentHidden, "all":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid comment status")
+		return
+	}
+	siteFilter := strings.TrimSpace(r.URL.Query().Get("site"))
+	if siteFilter != "" && !validSlug(siteFilter) {
+		writeError(w, http.StatusBadRequest, "invalid site filter")
+		return
+	}
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+
+	entries := s.visibleEntries(accessForRequest(r))
+	var counts commentCountsView
+	matched := make([]siteCommentItem, 0)
+	for _, entry := range entries {
+		if siteFilter != "" && entry.Slug != siteFilter {
+			continue
+		}
+		for _, c := range entry.Comments {
+			switch c.Status {
+			case commentPending:
+				counts.Pending++
+			case commentApproved:
+				counts.Approved++
+			case commentHidden:
+				counts.Hidden++
+			}
+			if status != "all" && c.Status != status {
+				continue
+			}
+			if query != "" &&
+				!strings.Contains(strings.ToLower(c.Body), query) &&
+				!strings.Contains(strings.ToLower(c.Name), query) &&
+				!strings.Contains(strings.ToLower(c.ArticleID), query) &&
+				!strings.Contains(strings.ToLower(entry.Slug), query) &&
+				!strings.Contains(strings.ToLower(entry.DisplayName), query) {
+				continue
+			}
+			matched = append(matched, siteCommentItem{
+				comment:    c,
+				SiteSlug:   entry.Slug,
+				SiteName:   entry.DisplayName,
+				SiteSource: entry.Source,
+			})
+		}
+	}
+
+	// Sort newest comments first across all matching sites.
+	for i := 1; i < len(matched); i++ {
+		for j := i; j > 0 && matched[j].CreatedAt.After(matched[j-1].CreatedAt); j-- {
+			matched[j], matched[j-1] = matched[j-1], matched[j]
+		}
+	}
+	total := len(matched)
+	if len(matched) > commentPageSize {
+		matched = matched[:commentPageSize]
+	}
+	writeJSON(w, http.StatusOK, siteCommentModerationPage{
+		Comments: matched,
+		Counts:   counts,
+		Total:    total,
+	})
 }
 
 func (s *hostingHandler) listCommentsForReview(w http.ResponseWriter, r *http.Request) {
