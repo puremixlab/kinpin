@@ -740,6 +740,7 @@ select option { background: #0d121f; color: var(--ink); }
 .telegram-review { margin-top: .95rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .telegram-review h4 { margin: 0 0 .38rem; }
 .telegram-review form, [data-telegram-pairing] { margin-top: .7rem; }
+[data-telegram-channel-settings] { margin-top: .9rem; }
 [data-telegram-copy], .telegram-review form button { margin-top: .42rem; }
 
 @media (max-width: 61rem) {

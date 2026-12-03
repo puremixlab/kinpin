@@ -519,30 +519,42 @@
         <button type="button" class="secondary" data-comment-more hidden>查看更多</button>
         <section class="telegram-review" data-comment-telegram hidden>
           <h4>Telegram 审核</h4>
-          <p class="hint" data-telegram-channel>正在读取频道设置…</p>
-          <label>公开频道用户名（选填）
-            <input type="text" data-telegram-public-channel placeholder="@频道用户名" autocomplete="off" spellcheck="false">
-          </label>
-          <p class="hint">待审核留言会对公开频道的读者可见。</p>
-          <div class="actions">
-            <button type="button" class="secondary" data-telegram-generate>生成绑定命令</button>
-            <button type="button" class="secondary" data-telegram-refresh>刷新绑定状态</button>
-            <button type="button" class="secondary" data-telegram-unbind hidden>解除绑定</button>
-          </div>
-          <div data-telegram-pairing hidden>
-            <p class="hint" data-telegram-instruction></p>
-            <label>绑定命令<input readonly type="text" data-telegram-command></label>
-            <button type="button" class="secondary" data-telegram-copy>复制命令</button>
-          </div>
-          <form data-telegram-reviewers hidden>
-            <label>审核人的 Telegram 数字用户 ID
-              <textarea rows="2" data-telegram-ids placeholder="每行一个 ID"></textarea>
+          <p class="hint" data-telegram-bot-state>正在读取 Telegram 设置…</p>
+          <form data-telegram-bot-form hidden>
+            <label>BotFather 令牌
+              <input type="password" data-telegram-bot-token autocomplete="off" spellcheck="false" required maxlength="160">
             </label>
-            <button type="submit" class="secondary">保存审核人</button>
+            <button type="submit" class="secondary">保存 Bot</button>
           </form>
-          <div class="actions" data-telegram-delivery hidden>
-            <p class="hint" data-telegram-failed></p>
-            <button type="button" class="secondary" data-telegram-retry>重试失败通知</button>
+          <div class="actions">
+            <button type="button" class="secondary" data-telegram-refresh>刷新 Telegram 设置</button>
+            <button type="button" class="secondary" data-telegram-remove-bot hidden>移除本站 Bot</button>
+          </div>
+          <div data-telegram-channel-settings hidden>
+            <p class="hint" data-telegram-channel>正在读取频道设置…</p>
+            <label>公开频道用户名（选填）
+              <input type="text" data-telegram-public-channel placeholder="@频道用户名" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="hint">待审核留言会对公开频道的读者可见。</p>
+            <div class="actions">
+              <button type="button" class="secondary" data-telegram-generate>生成绑定命令</button>
+              <button type="button" class="secondary" data-telegram-unbind hidden>解除绑定</button>
+            </div>
+            <div data-telegram-pairing hidden>
+              <p class="hint" data-telegram-instruction></p>
+              <label>绑定命令<input readonly type="text" data-telegram-command></label>
+              <button type="button" class="secondary" data-telegram-copy>复制命令</button>
+            </div>
+            <form data-telegram-reviewers hidden>
+              <label>审核人的 Telegram 数字用户 ID
+                <textarea rows="2" data-telegram-ids placeholder="每行一个 ID"></textarea>
+              </label>
+              <button type="submit" class="secondary">保存审核人</button>
+            </form>
+            <div class="actions" data-telegram-delivery hidden>
+              <p class="hint" data-telegram-failed></p>
+              <button type="button" class="secondary" data-telegram-retry>重试失败通知</button>
+            </div>
           </div>
           <p class="message" data-telegram-feedback role="status"></p>
         </section>

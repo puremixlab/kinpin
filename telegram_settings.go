@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -16,9 +17,12 @@ const telegramSettingsPath = "/api/v1/sites/{slug}/comments/telegram"
 var telegramPublicUsername = regexp.MustCompile(`^@[A-Za-z0-9_]{1,32}$`)
 
 type telegramSettingsView struct {
-	Channel *telegramChannelView `json:"channel,omitempty"`
-	Pairing *telegramPairingView `json:"pairing,omitempty"`
-	Failed  int                  `json:"failedDeliveries"`
+	CanConfigureBot bool                 `json:"canConfigureBot"`
+	BotUsername     string               `json:"botUsername,omitempty"`
+	SharedBot       bool                 `json:"sharedBot,omitempty"`
+	Channel         *telegramChannelView `json:"channel,omitempty"`
+	Pairing         *telegramPairingView `json:"pairing,omitempty"`
+	Failed          int                  `json:"failedDeliveries"`
 }
 
 type telegramChannelView struct {
@@ -34,20 +38,24 @@ type telegramPairingView struct {
 	Error         string    `json:"error,omitempty"`
 }
 
-func telegramSettings(entry site, now time.Time) telegramSettingsView {
-	var view telegramSettingsView
-	if binding := entry.Telegram.Binding; binding != nil {
+func (t *telegramReview) settings(entry site, now time.Time) telegramSettingsView {
+	view := telegramSettingsView{CanConfigureBot: t.canConfigureBot(), SharedBot: entry.TelegramBot == nil && t.cfg != nil}
+	if entry.TelegramBot != nil {
+		view.BotUsername = entry.TelegramBot.Username
+	}
+	state := entry.telegramState()
+	if binding := state.Binding; binding != nil {
 		channel := telegramChannelView{Title: binding.Title, ReviewerIDs: make([]string, len(binding.ReviewerIDs))}
 		for i, id := range binding.ReviewerIDs {
 			channel.ReviewerIDs[i] = strconv.FormatInt(id, 10)
 		}
 		view.Channel = &channel
 	}
-	if pairing := entry.Telegram.Pairing; pairing != nil && now.Before(pairing.ExpiresAt) {
+	if pairing := state.Pairing; pairing != nil && now.Before(pairing.ExpiresAt) {
 		view.Pairing = &telegramPairingView{Command: telegramBindCommand + " " + pairing.Code, ExpiresAt: pairing.ExpiresAt,
 			Confirm: pairing.MessageID != 0, PublicChannel: pairing.PublicChannel, Error: pairing.Error}
 	}
-	for _, delivery := range entry.Telegram.Deliveries {
+	for _, delivery := range state.Deliveries {
 		if delivery.Failed {
 			view.Failed++
 		}
@@ -58,6 +66,8 @@ func telegramSettings(entry site, now time.Time) telegramSettingsView {
 func (s *hostingHandler) registerTelegramSettings() {
 	for _, pattern := range []string{
 		"GET " + telegramSettingsPath,
+		"PUT " + telegramSettingsPath + "/bot",
+		"DELETE " + telegramSettingsPath + "/bot",
 		"POST " + telegramSettingsPath + "/pair",
 		"PUT " + telegramSettingsPath + "/reviewers",
 		"POST " + telegramSettingsPath + "/retry",
@@ -76,9 +86,29 @@ func (s *hostingHandler) manageTelegram(w http.ResponseWriter, r *http.Request) 
 	var err error
 	switch r.Pattern {
 	case "GET " + telegramSettingsPath:
-		writeJSON(w, http.StatusOK, telegramSettings(entry, time.Now()))
+		writeJSON(w, http.StatusOK, s.telegram.settings(entry, time.Now()))
 		return
+	case "PUT " + telegramSettingsPath + "/bot":
+		var input struct {
+			Token string `json:"token"`
+		}
+		if !readObject(w, r, &input) {
+			writeError(w, http.StatusBadRequest, "请提供 BotFather 发给你的 Bot 令牌。")
+			return
+		}
+		err = s.telegram.configureSiteBot(r.Context(), entry.Slug, input.Token)
+	case "DELETE " + telegramSettingsPath + "/bot":
+		err = s.telegram.removeSiteBot(r.Context(), entry.Slug)
 	case "POST " + telegramSettingsPath + "/pair":
+		bot, botErr := s.telegram.botForSite(entry)
+		if errors.Is(botErr, errTelegramBotMissing) {
+			writeErrorCode(w, http.StatusConflict, "telegram_bot_required", "请先保存本站的 Telegram Bot。")
+			return
+		}
+		if botErr != nil {
+			writeError(w, http.StatusServiceUnavailable, "暂时无法读取本站的 Telegram Bot。")
+			return
+		}
 		var input struct {
 			PublicChannel string `json:"publicChannel,omitempty"`
 		}
@@ -93,7 +123,7 @@ func (s *hostingHandler) manageTelegram(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			var chat telegramChat
-			err = s.telegram.client.call(r.Context(), "getChat", map[string]string{"chat_id": input.PublicChannel}, &chat)
+			err = bot.client.call(r.Context(), "getChat", map[string]string{"chat_id": input.PublicChannel}, &chat)
 			if err != nil && !telegramPermanent(err) {
 				writeError(w, http.StatusBadGateway, "暂时无法查询 Telegram 频道。")
 				return
@@ -108,7 +138,7 @@ func (s *hostingHandler) manageTelegram(w http.ResponseWriter, r *http.Request) 
 		if _, err = rand.Read(random[:]); err == nil {
 			pairing.Code = base64.RawURLEncoding.EncodeToString(random[:])
 			pairing.ExpiresAt = time.Now().UTC().Add(15 * time.Minute)
-			err = s.store.beginTelegramPair(entry.Slug, pairing)
+			err = s.store.beginTelegramPair(bot.scope, entry.Slug, pairing)
 		}
 	case "PUT " + telegramSettingsPath + "/reviewers":
 		var input struct {
@@ -129,17 +159,36 @@ func (s *hostingHandler) manageTelegram(w http.ResponseWriter, r *http.Request) 
 	case "DELETE " + telegramSettingsPath:
 		err = s.store.clearTelegram(entry.Slug)
 	}
-	if errors.Is(err, errTelegramUnbound) {
+	switch {
+	case errors.Is(err, errTelegramUnbound):
 		writeErrorCode(w, http.StatusConflict, "telegram_not_bound", "请先绑定 Telegram 频道。")
 		return
-	}
-	if err != nil {
+	case errors.Is(err, errTelegramBotChanged):
+		writeErrorCode(w, http.StatusConflict, "telegram_bot_changed", "本站的 Bot 设置已更新，请刷新后重试。")
+		return
+	case errors.Is(err, errTelegramBotUsed):
+		writeErrorCode(w, http.StatusConflict, "telegram_bot_in_use", "这个 Bot 已用于另一个审核配置，请使用本站专用的 Bot。")
+		return
+	case errors.Is(err, errTelegramOtherWebhook):
+		writeErrorCode(w, http.StatusConflict, "telegram_webhook_in_use", "这个 Bot 已连接其他 Webhook，请使用本站专用的 Bot。")
+		return
+	case errors.Is(err, errTelegramBotToken):
+		writeError(w, http.StatusBadRequest, "无法验证 Bot 令牌，请检查 BotFather 发给你的令牌。")
+		return
+	case errors.Is(err, errTelegramBotSetup):
+		writeError(w, http.StatusServiceUnavailable, "当前实例暂时无法接入站点 Bot。")
+		return
+	case errors.Is(err, errTelegramConnection):
+		log.Printf("configure site Telegram bot for %s: %v", entry.Slug, err)
+		writeError(w, http.StatusBadGateway, "Telegram 暂时无法注册本站的 Webhook，请稍后重试。")
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, "无法保存 Telegram 审核设置。")
 		return
 	}
 	s.telegram.wakeDelivery()
 	entry, _ = s.store.get(entry.Slug)
-	writeJSON(w, http.StatusOK, telegramSettings(entry, time.Now()))
+	writeJSON(w, http.StatusOK, s.telegram.settings(entry, time.Now()))
 }
 
 func parseTelegramReviewers(ids []string) ([]int64, bool) {

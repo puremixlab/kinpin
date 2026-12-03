@@ -115,6 +115,7 @@ func (s *siteStore) saveSync(entry site) error {
 	entry.CommentsEnabled = current.CommentsEnabled
 	entry.Comments = current.Comments
 	entry.Telegram = current.Telegram
+	entry.TelegramBot = current.TelegramBot
 	return s.saveLocked(entry)
 }
 

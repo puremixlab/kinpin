@@ -34,17 +34,19 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 
 审核请求可带 `expectedStatus`。当当前状态与预期不符且还未达到目标状态时，返回 HTTP 409，附带错误码 `comment_status_changed` 和当前 `status`。
 
-服务端配置 Telegram 后，站点响应包含 `telegramReviewAvailable`。下列接口使用现有站点授权。响应包含可选的 `channel`、可选的 `pairing` 和 `failedDeliveries`。
+站点响应的 `telegramReviewAvailable` 表示可打开 Telegram 设置。下列接口使用现有站点授权。设置接口返回 `canConfigureBot`、可选的 `botUsername`、`sharedBot`、`channel` 和 `pairing`，以及 `failedDeliveries`。Bot 令牌是写入字段。
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| `GET /api/v1/sites/{slug}/comments/telegram` | 查看频道、审核人、配对和失败通知 |
+| `GET /api/v1/sites/{slug}/comments/telegram` | 查看 Bot、频道、审核人、配对和失败通知 |
+| `PUT /api/v1/sites/{slug}/comments/telegram/bot` | 用 JSON 中的 `token` 保存本站 Bot 并注册独立 Webhook |
+| `DELETE /api/v1/sites/{slug}/comments/telegram/bot` | 移除本站 Bot 和频道绑定 |
 | `POST /api/v1/sites/{slug}/comments/telegram/pair` | 生成限时绑定命令，返回在 `pairing.command`。绑定公开频道时传 `{"publicChannel":"@频道用户名"}` |
 | `PUT /api/v1/sites/{slug}/comments/telegram/reviewers` | 保存 `reviewerIds`，每个值为十进制字符串 |
 | `POST /api/v1/sites/{slug}/comments/telegram/retry` | 重新排队处理失败的频道发送或更新 |
 | `DELETE /api/v1/sites/{slug}/comments/telegram` | 清除绑定及待投递任务，使频道里的旧按钮失效 |
 
-Telegram 向 `POST /api/v1/integrations/telegram/webhook` 投递 `channel_post` 和 `callback_query`。入口验证 `X-Telegram-Bot-Api-Secret-Token`。 [Telegram Bot API](https://core.telegram.org/bots/api#setwebhook)
+Telegram 向 `POST /api/v1/integrations/telegram/webhook/{slug}/{botId}` 投递本站的 `channel_post` 和 `callback_query`。入口验证该 Bot 的 `X-Telegram-Bot-Api-Secret-Token`。实例级共享 Bot 使用原有的 `POST /api/v1/integrations/telegram/webhook`。 [Telegram Bot API](https://core.telegram.org/bots/api#setwebhook)
 
 ## 接口一览
 

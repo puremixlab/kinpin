@@ -66,11 +66,11 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 			t.Fatalf("imported site %q differs from legacy data: %+v", slug, got)
 		}
 	}
-	job, _ := store.nextTelegramJob(now.Add(time.Minute))
+	job, _ := store.nextTelegramJob(now.Add(time.Minute), nil)
 	if job.comment.ID != "second" || job.delivery.MessageID != 5 || !job.allowPublic {
 		t.Fatalf("imported Telegram retry was not scheduled: %+v", job)
 	}
-	if result, err := store.reviewTelegramComment(-100, 5, 10, commentHidden); err != nil || result != commentHidden {
+	if result, err := store.reviewTelegramComment(telegramScope{}, -100, 5, 10, commentHidden); err != nil || result != commentHidden {
 		t.Fatalf("imported Telegram message could not be reviewed: %q %v", result, err)
 	}
 	if _, _, err := store.add("new", "new.eth"); err != nil {

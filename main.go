@@ -35,6 +35,8 @@ type config struct {
 	socialProviders  map[string]oauthCredentials
 	brand            *brandState
 	telegram         *telegramConfig
+	telegramWebhook  *url.URL
+	telegramVault    *telegramVault
 }
 
 func main() {
@@ -65,6 +67,12 @@ func run(cfg config) error {
 		return err
 	}
 	defer store.Close()
+	if cfg.telegramWebhook != nil {
+		cfg.telegramVault, err = openTelegramVault(cfg.sqliteFile+".telegram.key", store.hasSiteTelegramBots())
+		if err != nil {
+			log.Printf("Site Telegram bot setup unavailable: %v", err)
+		}
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.ResponseHeaderTimeout = 30 * time.Second
@@ -164,7 +172,11 @@ func readConfig() (config, error) {
 			return config{}, errors.New("KINPAGE_HOSTING_BASE_URL must use a lowercase DNS host")
 		}
 	}
-	cfg.telegram, err = readTelegramConfig(cfg.baseURL)
+	cfg.telegramWebhook, err = readTelegramWebhookURL(cfg.baseURL)
+	if err != nil {
+		return config{}, err
+	}
+	cfg.telegram, err = readTelegramConfig(cfg.telegramWebhook)
 	if err != nil {
 		return config{}, err
 	}

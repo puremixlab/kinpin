@@ -107,7 +107,7 @@ func (s *hostingHandler) submitComment(w http.ResponseWriter, r *http.Request, s
 		ID: input.ID, ArticleID: article, Name: input.Name, Body: input.Body,
 		Status: commentPending, CreatedAt: time.Now().UTC(),
 	}
-	queued, err := s.store.addComment(slug, incoming, s.telegram != nil)
+	queued, err := s.store.addComment(slug, incoming, s.telegram != nil && s.telegram.cfg != nil)
 	switch {
 	case errors.Is(err, errSiteMissing):
 		writeError(w, http.StatusNotFound, "comments are disabled for this source")

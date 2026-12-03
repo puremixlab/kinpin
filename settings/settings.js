@@ -541,6 +541,7 @@ function bindTelegramReview(section, endpoint) {
   const feedback = part('feedback');
   const command = part('command');
   const ids = part('ids');
+  const botToken = part('bot-token');
   const publicChannel = part('public-channel');
   const buttons = Array.from(panel.querySelectorAll('button'));
   let loaded = false;
@@ -548,6 +549,18 @@ function bindTelegramReview(section, endpoint) {
   panel.hidden = false;
 
   function render(view) {
+    part('bot-form').hidden = !view.canConfigureBot;
+    part('remove-bot').hidden = !view.botUsername;
+    part('channel-settings').hidden = !(view.sharedBot || (view.botUsername && view.canConfigureBot));
+    if (view.botUsername) {
+      part('bot-state').textContent = '本站 Bot · @' + view.botUsername + (view.canConfigureBot ? '' : ' · 暂不可用');
+    } else if (view.sharedBot) {
+      part('bot-state').textContent = '本站正在使用平台共享 Bot。';
+    } else {
+      part('bot-state').textContent = view.canConfigureBot
+        ? '保存本站专用的 Bot 令牌后即可绑定频道。'
+        : '当前实例暂时无法接入站点 Bot。';
+    }
     part('channel').textContent = view.channel ? '已绑定 · ' + (view.channel.title || '私密频道') : '尚未绑定频道。';
     part('generate').textContent = view.channel || view.pairing ? '生成新绑定命令' : '生成绑定命令';
     part('unbind').hidden = !view.channel && !view.pairing;
@@ -572,20 +585,35 @@ function bindTelegramReview(section, endpoint) {
     if (busy) return;
     busy = true;
     for (const button of buttons) button.disabled = true;
+    botToken.disabled = true;
     message(feedback, '正在处理…');
     try {
       const { payload } = await api(endpoint + suffix, options);
       render(payload);
       loaded = true;
       message(feedback, success);
+      return true;
     } catch (error) {
       message(feedback, error.message, true);
     } finally {
       busy = false;
       for (const button of buttons) button.disabled = false;
+      botToken.disabled = false;
     }
   }
 
+  part('bot-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const token = botToken.value.trim();
+    if (await update('/bot', { method: 'PUT', data: { token } }, '已保存本站 Bot。')) {
+      botToken.value = '';
+    }
+  });
+  part('remove-bot').addEventListener('click', () => {
+    if (window.confirm('移除本站 Bot 会解除频道绑定。确定移除？')) {
+      update('/bot', { method: 'DELETE' }, '已移除本站 Bot。');
+    }
+  });
   part('generate').addEventListener('click', () => {
     const channel = publicChannel.value.trim();
     update('/pair', { method: 'POST', data: channel ? { publicChannel: channel } : undefined });

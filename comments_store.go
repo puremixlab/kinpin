@@ -48,7 +48,7 @@ func (s *siteStore) setCommentsEnabled(slug string, enabled bool) (site, error) 
 	return copySite(entry), s.saveLocked(entry)
 }
 
-func (s *siteStore) addComment(slug string, incoming comment, notify bool) (bool, error) {
+func (s *siteStore) addComment(slug string, incoming comment, notifyShared bool) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.sites[slug]
@@ -74,9 +74,11 @@ func (s *siteStore) addComment(slug string, incoming comment, notify bool) (bool
 		return false, errCommentsBusy
 	}
 	entry.Comments = append(slices.Clone(entry.Comments), incoming)
-	queued := notify && entry.Telegram.Binding != nil
+	state := entry.telegramState()
+	queued := state.Binding != nil && (entry.TelegramBot != nil || notifyShared)
 	if queued {
-		entry.Telegram.putDelivery(incoming.ID, telegramDelivery{})
+		state.putDelivery(incoming.ID, telegramDelivery{})
+		entry.setTelegramState(state)
 	}
 	return queued, s.saveLocked(entry)
 }
@@ -103,9 +105,11 @@ func (s *siteStore) changeCommentStatusLocked(entry site, index int, status, exp
 	if expected != "" && current.Status != expected {
 		return current.Status, errCommentChanged
 	}
-	if delivery, ok := entry.Telegram.Deliveries[current.ID]; ok {
+	state := entry.telegramState()
+	if delivery, ok := state.Deliveries[current.ID]; ok {
 		delivery.resetRetry()
-		entry.Telegram.putDelivery(current.ID, delivery)
+		state.putDelivery(current.ID, delivery)
+		entry.setTelegramState(state)
 	}
 	entry.Comments = slices.Clone(entry.Comments)
 	entry.Comments[index].Status = status

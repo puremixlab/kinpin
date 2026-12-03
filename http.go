@@ -92,7 +92,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 		social:       newSocialAuth(cfg),
 		adminAuth:    newAdminAuth(cfg),
 		brand:        brand,
-		telegram:     newTelegramReview(cfg.telegram, store),
+		telegram:     newTelegramReview(cfg, store),
 	}
 	s.admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -127,7 +127,7 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	baseHost := s.cfg.baseURL.Hostname()
-	if s.telegram != nil && r.URL.Path == telegramWebhookPath && strings.EqualFold(host, s.telegram.cfg.webhook.Hostname()) {
+	if s.telegram != nil && s.telegram.matchesWebhook(host, r.URL.Path) {
 		s.telegram.serveWebhook(w, r)
 		return
 	}

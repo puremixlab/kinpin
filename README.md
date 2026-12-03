@@ -209,12 +209,16 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 ### 在 Telegram 频道审核
 
-直接运行 Kinpin 时，可以为实例配置一个专用 Bot。设置 `KINPIN_TELEGRAM_BOT_TOKEN` 和随机生成的 `KINPIN_TELEGRAM_WEBHOOK_SECRET`。回调密钥使用 16 至 256 个英文字母、数字、下划线或连字符。Kinpin 启动时为该 Bot 注册 Webhook。默认使用 Kinpin 的 HTTPS 主地址加 `/api/v1/integrations/telegram/webhook`。本地联调可用 `KINPIN_TELEGRAM_WEBHOOK_URL` 指定转发到同一路径的公网 HTTPS 地址。 [Telegram Webhook](https://core.telegram.org/bots/api#setwebhook)
-
-1. 将 Bot 加到审核频道，设为管理员并开启发帖权限。
-2. 在 Kinpin 的站点设置打开「文章评论 → Telegram 审核」。使用公开频道时，先填频道的 `@用户名`。生成一次性命令并发到该频道。命令 15 分钟内有效。
+1. 在 BotFather 为站点创建专用 Bot。在 Kinpin 打开「站点设置 → 文章评论 → Telegram 审核」，填写令牌并保存。Kinpin 验证 Bot 身份、注册本站 Webhook，并加密保存凭据。每个 Bot 可绑定一个站点。
+2. 将 Bot 加到审核频道，设为管理员并开启发帖权限。使用公开频道时，在 Kinpin 填写频道的 `@用户名`。生成一次性命令并发到该频道。命令 15 分钟内有效。
 3. 由频道管理员点击 Bot 发出的「确认绑定」，再刷新 Kinpin 设置。确认者自动加入站点审核名单。站点管理者可以按 Telegram 数字用户 ID 修改名单。
 4. 绑定后，Bot 会推送新收到的留言。审核人可以在频道点「通过」或「隐藏」。原帖显示最新审核状态，首次审核完成后移除按钮。站点设置可重试失败的通知。
+
+为同一个 Bot 保存新令牌可以继续使用已有频道。更换或移除 Bot 后，重新绑定频道即可继续审核，旧留言保存在站点的审核列表中。
+
+平台需要一个可公网访问的 HTTPS 回调入口。默认使用 Kinpin 的 HTTPS 主地址，反向代理需要转发 `/api/v1/integrations/telegram/webhook/` 下的站点路径。本地联调可用 `KINPIN_TELEGRAM_WEBHOOK_URL` 指定公网入口的完整基础地址，例如 `https://hooks.example.com/api/v1/integrations/telegram/webhook`。 [Telegram Webhook](https://core.telegram.org/bots/api#setwebhook)
+
+备份站点数据库时同时保存同目录的密钥文件，默认是 `sites.sqlite.telegram.key`。已有的实例级共享 Bot 通过 `KINPIN_TELEGRAM_BOT_TOKEN` 和 `KINPIN_TELEGRAM_WEBHOOK_SECRET` 接入。
 
 评论与通知任务一起保存在站点数据库中。Kinpin 重启后会恢复未完成的任务。发送超时可能在频道产生重复帖，已登记的原帖可以操作。
 

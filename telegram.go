@@ -9,8 +9,11 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,18 +27,26 @@ const (
 var errTelegramPrivateChannel = errors.New("Telegram channel must be private")
 
 type telegramReview struct {
-	cfg    *telegramConfig
-	client telegramClient
-	store  *siteStore
-	wake   chan struct{}
-	pairMu sync.Mutex
+	cfg         *telegramConfig
+	webhook     *url.URL
+	vault       *telegramVault
+	client      telegramClient
+	store       *siteStore
+	wake        chan struct{}
+	sharedReady atomic.Bool
+	pairMu      sync.Mutex
+	botMu       sync.Mutex
 }
 
-func newTelegramReview(cfg *telegramConfig, store *siteStore) *telegramReview {
-	if cfg == nil {
-		return nil
+func newTelegramReview(cfg config, store *siteStore) *telegramReview {
+	webhook := cfg.telegramWebhook
+	token := ""
+	if cfg.telegram != nil {
+		webhook = cfg.telegram.webhook
+		token = cfg.telegram.token
 	}
-	return &telegramReview{cfg: cfg, client: newTelegramClient(cfg.token), store: store, wake: make(chan struct{}, 1)}
+	return &telegramReview{cfg: cfg.telegram, webhook: webhook, vault: cfg.telegramVault, client: newTelegramClient(token),
+		store: store, wake: make(chan struct{}, 1)}
 }
 
 func (t *telegramReview) wakeDelivery() {
@@ -49,26 +60,18 @@ func (t *telegramReview) wakeDelivery() {
 }
 
 func (t *telegramReview) registerWebhook(ctx context.Context) error {
-	var info struct {
-		URL string `json:"url"`
-	}
-	if err := t.client.call(ctx, "getWebhookInfo", nil, &info); err != nil {
-		return err
-	}
-	if info.URL != "" && info.URL != t.cfg.webhook.String() {
-		return errors.New("this bot already has a different webhook")
-	}
-	input := map[string]any{"url": t.cfg.webhook.String(), "secret_token": t.cfg.secret,
-		"allowed_updates": []string{"channel_post", "callback_query"}}
-	return t.client.call(ctx, "setWebhook", input, nil)
+	_, err := t.sharedBot().register(ctx)
+	return err
 }
 
-func (t *telegramReview) run(ctx context.Context) {
-	for {
+func (t *telegramReview) registerSharedWebhook(ctx context.Context) {
+	for ctx.Err() == nil {
 		err := t.registerWebhook(ctx)
 		if err == nil {
-			log.Print("Telegram review webhook registered")
-			break
+			log.Print("Shared Telegram review webhook registered")
+			t.sharedReady.Store(true)
+			t.wakeDelivery()
+			return
 		}
 		if ctx.Err() != nil {
 			return
@@ -78,8 +81,24 @@ func (t *telegramReview) run(ctx context.Context) {
 			return
 		}
 	}
+}
+
+func (t *telegramReview) run(ctx context.Context) {
+	if t.cfg != nil {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			t.registerSharedWebhook(ctx)
+		}()
+		defer func() { <-done }()
+	}
 	for ctx.Err() == nil {
-		job, next := t.store.nextTelegramJob(time.Now())
+		job, next := t.store.nextTelegramJob(time.Now(), func(id int64) bool {
+			if id == 0 {
+				return t.sharedReady.Load()
+			}
+			return t.canConfigureBot()
+		})
 		if job.slug != "" {
 			t.deliver(ctx, job)
 			continue
@@ -112,9 +131,9 @@ func waitTelegram(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func (t *telegramReview) moderationChannel(ctx context.Context, id int64, allowPublic bool) (telegramChat, error) {
+func (client telegramClient) moderationChannel(ctx context.Context, id int64, allowPublic bool) (telegramChat, error) {
 	var chat telegramChat
-	if err := t.client.call(ctx, "getChat", map[string]int64{"chat_id": id}, &chat); err != nil {
+	if err := client.call(ctx, "getChat", map[string]int64{"chat_id": id}, &chat); err != nil {
 		return chat, err
 	}
 	if chat.ID != id || chat.Type != "channel" || (!allowPublic && chat.isPublic()) {
@@ -137,14 +156,23 @@ func telegramStatus(status string) string {
 func (t *telegramReview) deliver(ctx context.Context, job telegramJob) {
 	delivery := job.delivery
 	if !job.discard {
+		entry, ok := t.store.get(job.slug)
+		if !ok || entry.telegramBotID() != job.botID {
+			return
+		}
+		bot, err := t.botForSite(entry)
+		if err != nil {
+			t.recordDelivery(ctx, job, delivery, err)
+			return
+		}
 		if delivery.MessageID == 0 {
-			if _, err := t.moderationChannel(ctx, job.chatID, job.allowPublic); err != nil {
+			if _, err := bot.client.moderationChannel(ctx, job.chatID, job.allowPublic); err != nil {
 				t.recordDelivery(ctx, job, delivery, err)
 				return
 			}
-			if !t.store.telegramSendCurrent(job) {
-				return
-			}
+		}
+		if !t.store.telegramSendCurrent(job) {
+			return
 		}
 		comment := job.comment
 		name := comment.Name
@@ -157,7 +185,7 @@ func (t *telegramReview) deliver(ctx context.Context, job telegramJob) {
 		if comment.Status == commentPending {
 			buttons = []telegramButton{{"通过", telegramApproveAction}, {"隐藏", telegramHideAction}}
 		}
-		id, err := t.client.post(ctx, job.chatID, delivery.MessageID, text, buttons...)
+		id, err := bot.client.post(ctx, job.chatID, delivery.MessageID, text, buttons...)
 		if err != nil {
 			t.recordDelivery(ctx, job, delivery, err)
 			return
@@ -198,13 +226,47 @@ func (t *telegramReview) recordDelivery(ctx context.Context, job telegramJob, de
 	}
 }
 
+func (t *telegramReview) matchesWebhook(host, path string) bool {
+	return t.webhook != nil && strings.EqualFold(host, t.webhook.Hostname()) &&
+		(path == telegramWebhookPath || strings.HasPrefix(path, telegramWebhookPath+"/"))
+}
+
+func (t *telegramReview) webhookBot(path string) (telegramBot, error) {
+	if path == telegramWebhookPath && t.cfg != nil {
+		return t.sharedBot(), nil
+	}
+	suffix, ok := strings.CutPrefix(path, telegramWebhookPath+"/")
+	if !ok {
+		return telegramBot{}, errTelegramBotMissing
+	}
+	slug, rawID, _ := strings.Cut(suffix, "/")
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != rawID || !validSlug(slug) {
+		return telegramBot{}, errTelegramBotMissing
+	}
+	entry, ok := t.store.get(slug)
+	if !ok || entry.telegramBotID() != id {
+		return telegramBot{}, errTelegramBotMissing
+	}
+	return t.botForSite(entry)
+}
+
 func (t *telegramReview) serveWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Telegram-Bot-Api-Secret-Token")), []byte(t.cfg.secret)) != 1 {
+	bot, err := t.webhookBot(r.URL.Path)
+	if errors.Is(err, errTelegramBotMissing) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Telegram-Bot-Api-Secret-Token")), []byte(bot.secret)) != 1 {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -217,12 +279,11 @@ func (t *telegramReview) serveWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	var err error
 	switch {
 	case update.Callback != nil:
-		err = t.handleCallback(r.Context(), *update.Callback)
+		err = t.handleCallback(r.Context(), bot, *update.Callback)
 	case update.Post != nil:
-		err = t.handleChannelPost(r.Context(), *update.Post)
+		err = t.handleChannelPost(r.Context(), bot, *update.Post)
 	}
 	if err != nil {
 		log.Printf("Telegram review webhook: %v", err)
@@ -232,7 +293,7 @@ func (t *telegramReview) serveWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (t *telegramReview) handleChannelPost(ctx context.Context, post telegramMessage) error {
+func (t *telegramReview) handleChannelPost(ctx context.Context, bot telegramBot, post telegramMessage) error {
 	fields := strings.Fields(post.Text)
 	if post.Chat.Type != "channel" || post.Chat.ID == 0 || len(fields) != 2 || fields[0] != telegramBindCommand {
 		return nil
@@ -240,36 +301,36 @@ func (t *telegramReview) handleChannelPost(ctx context.Context, post telegramMes
 	code := fields[1]
 	t.pairMu.Lock()
 	defer t.pairMu.Unlock()
-	slug, pair := t.store.findTelegramPair(code, time.Now())
+	slug, pair := t.store.findTelegramPair(bot.scope, code, time.Now())
 	if slug == "" || pair.MessageID != 0 || (pair.TargetChatID != 0 && pair.TargetChatID != post.Chat.ID) {
 		return nil
 	}
-	_, err := t.moderationChannel(ctx, post.Chat.ID, pair.TargetChatID != 0)
+	_, err := bot.client.moderationChannel(ctx, post.Chat.ID, pair.TargetChatID != 0)
 	if errors.Is(err, errTelegramPrivateChannel) {
-		return t.store.updateTelegramPair(slug, code, 0, 0, "请在私密频道发送绑定命令。", time.Now())
+		return t.store.updateTelegramPair(bot.scope, slug, code, 0, 0, "请在私密频道发送绑定命令。", time.Now())
 	}
 	if err != nil {
 		return err
 	}
 	text := "Kinpin Telegram 审核 · " + slug + "\n请由频道管理员确认绑定此站点。"
-	messageID, err := t.client.post(ctx, post.Chat.ID, 0, text, telegramButton{"确认绑定", telegramBindAction})
+	messageID, err := bot.client.post(ctx, post.Chat.ID, 0, text, telegramButton{"确认绑定", telegramBindAction})
 	if telegramPermanent(err) {
-		return t.store.updateTelegramPair(slug, code, 0, 0, "请确认 Bot 是频道管理员并开启发帖权限。", time.Now())
+		return t.store.updateTelegramPair(bot.scope, slug, code, 0, 0, "请确认 Bot 是频道管理员并开启发帖权限。", time.Now())
 	}
 	if err != nil {
 		return err
 	}
-	return t.store.updateTelegramPair(slug, code, post.Chat.ID, messageID, "", time.Now())
+	return t.store.updateTelegramPair(bot.scope, slug, code, post.Chat.ID, messageID, "", time.Now())
 }
 
-func (t *telegramReview) handleCallback(ctx context.Context, query telegramCallback) error {
+func (t *telegramReview) handleCallback(ctx context.Context, bot telegramBot, query telegramCallback) error {
 	if query.ID == "" || query.From.ID <= 0 || query.Message == nil || query.Message.ID <= 0 || query.Message.Chat.ID == 0 {
 		return nil
 	}
 	var status string
 	switch query.Data {
 	case telegramBindAction:
-		return t.confirmChannel(ctx, query)
+		return t.confirmChannel(ctx, bot, query)
 	case telegramApproveAction:
 		status = commentApproved
 	case telegramHideAction:
@@ -277,33 +338,33 @@ func (t *telegramReview) handleCallback(ctx context.Context, query telegramCallb
 	default:
 		return nil
 	}
-	current, err := t.store.reviewTelegramComment(query.Message.Chat.ID, query.Message.ID, query.From.ID, status)
+	current, err := t.store.reviewTelegramComment(bot.scope, query.Message.Chat.ID, query.Message.ID, query.From.ID, status)
 	switch {
 	case err == nil:
 		t.wakeDelivery()
-		t.answer(ctx, query.ID, telegramStatus(current), false)
+		bot.client.answer(ctx, query.ID, telegramStatus(current), false)
 	case errors.Is(err, errCommentChanged):
-		t.answer(ctx, query.ID, "留言已处理 · "+telegramStatus(current), false)
+		bot.client.answer(ctx, query.ID, "留言已处理 · "+telegramStatus(current), false)
 	case errors.Is(err, errTelegramReviewer):
-		t.answer(ctx, query.ID, "你没有此站点的审核权限。", true)
+		bot.client.answer(ctx, query.ID, "你没有此站点的审核权限。", true)
 	case errors.Is(err, errTelegramMessage):
-		t.answer(ctx, query.ID, "此通知已失效或尚未登记。", true)
+		bot.client.answer(ctx, query.ID, "此通知已失效或尚未登记。", true)
 	default:
 		return err
 	}
 	return nil
 }
 
-func (t *telegramReview) confirmChannel(ctx context.Context, query telegramCallback) error {
+func (t *telegramReview) confirmChannel(ctx context.Context, bot telegramBot, query telegramCallback) error {
 	chatID, messageID := query.Message.Chat.ID, query.Message.ID
-	slug, pair := t.store.findTelegramConfirmation(chatID, messageID, time.Now())
+	slug, pair := t.store.findTelegramConfirmation(bot.scope, chatID, messageID, time.Now())
 	if slug == "" {
-		t.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
+		bot.client.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
 		return nil
 	}
-	chat, err := t.moderationChannel(ctx, chatID, pair.TargetChatID != 0)
+	chat, err := bot.client.moderationChannel(ctx, chatID, pair.TargetChatID != 0)
 	if errors.Is(err, errTelegramPrivateChannel) {
-		t.answer(ctx, query.ID, "请将频道设为私密后再确认。", true)
+		bot.client.answer(ctx, query.ID, "请将频道设为私密后再确认。", true)
 		return nil
 	}
 	if err != nil {
@@ -312,31 +373,31 @@ func (t *telegramReview) confirmChannel(ctx context.Context, query telegramCallb
 	var member struct {
 		Status string `json:"status"`
 	}
-	if err := t.client.call(ctx, "getChatMember", map[string]int64{"chat_id": chatID, "user_id": query.From.ID}, &member); err != nil {
+	if err := bot.client.call(ctx, "getChatMember", map[string]int64{"chat_id": chatID, "user_id": query.From.ID}, &member); err != nil {
 		return err
 	}
 	if member.Status != "creator" && member.Status != "administrator" {
-		t.answer(ctx, query.ID, "请由频道管理员确认绑定。", true)
+		bot.client.answer(ctx, query.ID, "请由频道管理员确认绑定。", true)
 		return nil
 	}
-	err = t.store.confirmTelegramPair(slug, pair.Code, chat.Title, chatID, messageID, query.From.ID, time.Now())
+	err = t.store.confirmTelegramPair(bot.scope, slug, pair.Code, chat.Title, chatID, messageID, query.From.ID, time.Now())
 	if errors.Is(err, errTelegramMessage) {
-		t.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
+		bot.client.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	t.answer(ctx, query.ID, "已绑定站点", false)
-	if _, err := t.client.post(ctx, chatID, messageID, "Kinpin Telegram 审核已绑定 · "+slug); err != nil {
+	bot.client.answer(ctx, query.ID, "已绑定站点", false)
+	if _, err := bot.client.post(ctx, chatID, messageID, "Kinpin Telegram 审核已绑定 · "+slug); err != nil {
 		log.Printf("edit Telegram binding confirmation for %s: %v", slug, err)
 	}
 	return nil
 }
 
-func (t *telegramReview) answer(ctx context.Context, id, text string, alert bool) {
+func (client telegramClient) answer(ctx context.Context, id, text string, alert bool) {
 	input := map[string]any{"callback_query_id": id, "text": text, "show_alert": alert}
-	if err := t.client.call(ctx, "answerCallbackQuery", input, nil); err != nil {
+	if err := client.call(ctx, "answerCallbackQuery", input, nil); err != nil {
 		log.Printf("Telegram review callback answer: %v", err)
 	}
 }

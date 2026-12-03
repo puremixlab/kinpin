@@ -27,11 +27,26 @@ type telegramConfig struct {
 	webhook       *url.URL
 }
 
-func readTelegramConfig(base *url.URL) (*telegramConfig, error) {
+func readTelegramWebhookURL(base *url.URL) (*url.URL, error) {
+	rawURL := os.Getenv("KINPIN_TELEGRAM_WEBHOOK_URL")
+	if rawURL == "" {
+		if base.Scheme != "https" {
+			return nil, nil
+		}
+		return base.ResolveReference(&url.URL{Path: telegramWebhookPath}), nil
+	}
+	webhook, err := url.Parse(rawURL)
+	if err != nil || webhook.Scheme != "https" || webhook.Hostname() == "" || webhook.User != nil ||
+		webhook.EscapedPath() != telegramWebhookPath || webhook.RawQuery != "" || webhook.ForceQuery || webhook.Fragment != "" {
+		return nil, errors.New("KINPIN_TELEGRAM_WEBHOOK_URL must be a public HTTPS URL ending in " + telegramWebhookPath)
+	}
+	return webhook, nil
+}
+
+func readTelegramConfig(webhook *url.URL) (*telegramConfig, error) {
 	token := os.Getenv("KINPIN_TELEGRAM_BOT_TOKEN")
 	secret := os.Getenv("KINPIN_TELEGRAM_WEBHOOK_SECRET")
-	rawURL := os.Getenv("KINPIN_TELEGRAM_WEBHOOK_URL")
-	if token == "" && secret == "" && rawURL == "" {
+	if token == "" && secret == "" {
 		return nil, nil
 	}
 	if !telegramBotTokenPattern.MatchString(token) {
@@ -40,13 +55,8 @@ func readTelegramConfig(base *url.URL) (*telegramConfig, error) {
 	if !telegramWebhookSecretPattern.MatchString(secret) {
 		return nil, errors.New("KINPIN_TELEGRAM_WEBHOOK_SECRET must contain 16–256 ASCII letters, digits, underscores or hyphens")
 	}
-	if rawURL == "" {
-		rawURL = base.ResolveReference(&url.URL{Path: telegramWebhookPath}).String()
-	}
-	webhook, err := url.Parse(rawURL)
-	if err != nil || webhook.Scheme != "https" || webhook.Hostname() == "" || webhook.User != nil ||
-		webhook.EscapedPath() != telegramWebhookPath || webhook.RawQuery != "" || webhook.ForceQuery || webhook.Fragment != "" {
-		return nil, errors.New("KINPIN_TELEGRAM_WEBHOOK_URL must be a public HTTPS URL ending in " + telegramWebhookPath)
+	if webhook == nil {
+		return nil, errors.New("the shared Telegram bot requires a public HTTPS webhook")
 	}
 	return &telegramConfig{token: token, secret: secret, webhook: webhook}, nil
 }

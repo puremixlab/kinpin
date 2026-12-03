@@ -204,16 +204,16 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	}
 	store = openTestSiteStore(t, file)
 	h.store, h.telegram.store = store, store
-	job, _ := store.nextTelegramJob(time.Now())
+	job, _ := store.nextTelegramJob(time.Now(), nil)
 	if job.comment.ID != approveID {
 		t.Fatalf("queued comment did not survive snapshot write and reopen: %+v", job)
 	}
 	rateLimit = true
 	h.telegram.deliver(ctx, job)
-	if next, retryAt := store.nextTelegramJob(time.Now()); next.slug != "" || time.Until(retryAt) < 6*time.Second {
+	if next, retryAt := store.nextTelegramJob(time.Now(), nil); next.slug != "" || time.Until(retryAt) < 6*time.Second {
 		t.Fatalf("Telegram retry-after was not honored: %+v %s", next, retryAt)
 	}
-	job, _ = store.nextTelegramJob(time.Now().Add(12 * time.Second))
+	job, _ = store.nextTelegramJob(time.Now().Add(12*time.Second), nil)
 	h.telegram.deliver(ctx, job)
 	if len(posts) != 2 || !posts[1].ProtectContent || len(posts[1].ReplyMarkup["inline_keyboard"][0]) != 2 {
 		t.Fatalf("pending comment post is incorrect: %+v", posts)
@@ -232,17 +232,17 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	request(http.MethodPut, manager+"/"+approveID, admin, map[string]string{
 		"status": commentHidden, "expectedStatus": commentPending,
 	}, http.StatusConflict)
-	job, _ = store.nextTelegramJob(time.Now())
+	job, _ = store.nextTelegramJob(time.Now(), nil)
 	if job.comment.Status != commentApproved {
 		t.Fatal("an old button changed the existing review")
 	}
 	h.telegram.deliver(ctx, job)
 
 	post(hideID)
-	job, _ = store.nextTelegramJob(time.Now())
+	job, _ = store.nextTelegramJob(time.Now(), nil)
 	h.telegram.deliver(ctx, job)
 	callback(3, reviewer, telegramHideAction, secret, http.StatusNoContent)
-	job, _ = store.nextTelegramJob(time.Now())
+	job, _ = store.nextTelegramJob(time.Now(), nil)
 	h.telegram.deliver(ctx, job)
 	if len(edits) != 3 || edits[1].MessageID != 2 || !strings.Contains(edits[1].Text, "已通过") ||
 		edits[2].MessageID != 3 || !strings.Contains(edits[2].Text, "已隐藏") || len(edits[2].ReplyMarkup["inline_keyboard"]) != 0 {
@@ -254,7 +254,7 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	request(http.MethodPut, manager+"/"+hideID, admin, map[string]string{
 		"status": commentApproved, "expectedStatus": commentHidden,
 	}, http.StatusOK)
-	job, _ = store.nextTelegramJob(time.Now())
+	job, _ = store.nextTelegramJob(time.Now(), nil)
 	h.telegram.deliver(ctx, job)
 	if last := edits[len(edits)-1]; last.MessageID != 3 || !strings.Contains(last.Text, "已通过") {
 		t.Fatalf("web review did not sync to Telegram: %+v", last)
@@ -281,7 +281,7 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	request(http.MethodPost, hook, secret, designated, http.StatusNoContent)
 	callback(int64(confirmationCount+1), reviewer, telegramBindAction, secret, http.StatusNoContent)
 	post(publicID)
-	job, _ = store.nextTelegramJob(time.Now())
+	job, _ = store.nextTelegramJob(time.Now(), nil)
 	h.telegram.deliver(ctx, job)
 	if job.comment.ID != publicID || !job.allowPublic || len(posts) != confirmationCount+2 {
 		t.Fatalf("comment was not delivered to the designated public channel: %+v", job)
@@ -306,7 +306,7 @@ func TestTelegramConcurrentReviewKeepsFirstDecision(t *testing.T) {
 	for i, status := range []string{commentApproved, commentHidden} {
 		go func() {
 			<-start
-			current, err := store.reviewTelegramComment(-100, 3, int64(10+i), status)
+			current, err := store.reviewTelegramComment(telegramScope{}, -100, 3, int64(10+i), status)
 			results <- result{current, err}
 		}()
 	}
