@@ -39,7 +39,7 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 | 方法与路径 | 用途 |
 | --- | --- |
 | `GET /api/v1/sites/{slug}/comments/telegram` | 查看频道、审核人、配对和失败通知 |
-| `POST /api/v1/sites/{slug}/comments/telegram/pair` | 生成限时绑定命令，返回在 `pairing.command` |
+| `POST /api/v1/sites/{slug}/comments/telegram/pair` | 生成限时绑定命令，返回在 `pairing.command`。绑定公开频道时传 `{"publicChannel":"@频道用户名"}` |
 | `PUT /api/v1/sites/{slug}/comments/telegram/reviewers` | 保存 `reviewerIds`，每个值为十进制字符串 |
 | `POST /api/v1/sites/{slug}/comments/telegram/retry` | 重新排队处理失败的频道发送或更新 |
 | `DELETE /api/v1/sites/{slug}/comments/telegram` | 清除绑定及待投递任务，使频道里的旧按钮失效 |

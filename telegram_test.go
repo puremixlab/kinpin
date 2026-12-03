@@ -24,6 +24,7 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 		submit    = origin + "/api/v1/comments/example/example.eth/article"
 		approveID = "12345678-1234-4234-8234-123456789abc"
 		hideID    = "22345678-1234-4234-8234-123456789abc"
+		publicID  = "32345678-1234-4234-8234-123456789abc"
 		chatID    = int64(-10012345)
 		reviewer  = int64(42)
 	)
@@ -265,6 +266,28 @@ func TestTelegramReviewThroughCommentRoutes(t *testing.T) {
 	callback(2, reviewer, telegramHideAction, secret, http.StatusNoContent)
 	if last := answers[len(answers)-1]; !strings.Contains(last, "失效") {
 		t.Fatalf("old binding still recognizes the original post: %q", last)
+	}
+	publicChannel = true
+	pair = readSettings(request(http.MethodPost, manager+"/telegram/pair", admin,
+		map[string]string{"publicChannel": "@public_channel"}, http.StatusOK)).Pairing
+	if pair == nil || pair.PublicChannel != "@public_channel" {
+		t.Fatalf("public channel was not selected: %+v", pair)
+	}
+	confirmationCount := len(posts)
+	copiedCode := map[string]any{"channel_post": telegramMessage{ID: 21, Chat: telegramChat{ID: chatID - 1, Type: "channel"}, Text: pair.Command}}
+	request(http.MethodPost, hook, secret, copiedCode, http.StatusNoContent)
+	view = readSettings(request(http.MethodGet, manager+"/telegram", admin, nil, http.StatusOK))
+	if len(posts) != confirmationCount || view.Pairing.Confirm || view.Pairing.Error != "" {
+		t.Fatalf("a different channel affected the public pairing: %+v", view)
+	}
+	designated := map[string]any{"channel_post": telegramMessage{ID: 22, Chat: telegramChat{ID: chatID, Type: "channel"}, Text: pair.Command}}
+	request(http.MethodPost, hook, secret, designated, http.StatusNoContent)
+	callback(int64(confirmationCount+1), reviewer, telegramBindAction, secret, http.StatusNoContent)
+	post(publicID)
+	job, _ = store.nextTelegramJob(time.Now())
+	h.telegram.deliver(ctx, job)
+	if job.comment.ID != publicID || !job.allowPublic || len(posts) != confirmationCount+2 {
+		t.Fatalf("comment was not delivered to the designated public channel: %+v", job)
 	}
 }
 

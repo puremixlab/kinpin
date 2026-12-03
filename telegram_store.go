@@ -25,14 +25,17 @@ type telegramBinding struct {
 	ChatID      int64   `json:"chatId"`
 	Title       string  `json:"title"`
 	ReviewerIDs []int64 `json:"reviewerIds"`
+	AllowPublic bool    `json:"allowPublic,omitempty"`
 }
 
 type telegramPairing struct {
-	Code      string    `json:"code"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	ChatID    int64     `json:"chatId,omitempty"`
-	MessageID int64     `json:"messageId,omitempty"`
-	Error     string    `json:"error,omitempty"`
+	Code          string    `json:"code"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+	ChatID        int64     `json:"chatId,omitempty"`
+	MessageID     int64     `json:"messageId,omitempty"`
+	PublicChannel string    `json:"publicChannel,omitempty"`
+	TargetChatID  int64     `json:"targetChatId,omitempty"`
+	Error         string    `json:"error,omitempty"`
 }
 
 type telegramDelivery struct {
@@ -93,15 +96,15 @@ func (s *siteStore) updateTelegramPair(slug, code string, chatID, messageID int6
 	return s.saveLocked(entry)
 }
 
-func (s *siteStore) findTelegramConfirmation(chatID, messageID int64, now time.Time) (string, string) {
+func (s *siteStore) findTelegramConfirmation(chatID, messageID int64, now time.Time) (string, telegramPairing) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for slug, entry := range s.sites {
 		if p := entry.Telegram.Pairing; p != nil && p.ChatID == chatID && p.MessageID == messageID && now.Before(p.ExpiresAt) {
-			return slug, p.Code
+			return slug, *p
 		}
 	}
-	return "", ""
+	return "", telegramPairing{}
 }
 
 func (s *siteStore) confirmTelegramPair(slug, code, title string, chatID, messageID, userID int64, now time.Time) error {
@@ -112,7 +115,9 @@ func (s *siteStore) confirmTelegramPair(slug, code, title string, chatID, messag
 	if p == nil || p.Code != code || p.ChatID != chatID || p.MessageID != messageID || !now.Before(p.ExpiresAt) {
 		return errTelegramMessage
 	}
-	entry.Telegram = telegramSite{Binding: &telegramBinding{ID: code, ChatID: chatID, Title: title, ReviewerIDs: []int64{userID}}}
+	entry.Telegram = telegramSite{Binding: &telegramBinding{
+		ID: code, ChatID: chatID, Title: title, ReviewerIDs: []int64{userID}, AllowPublic: p.TargetChatID != 0,
+	}}
 	return s.saveLocked(entry)
 }
 
@@ -170,6 +175,7 @@ func (s *siteStore) reviewTelegramComment(chatID, messageID, userID int64, statu
 type telegramJob struct {
 	slug, bindingID string
 	chatID          int64
+	allowPublic     bool
 	comment         comment
 	delivery        telegramDelivery
 	discard         bool
@@ -189,7 +195,8 @@ func (s *siteStore) nextTelegramJob(now time.Time) (telegramJob, time.Time) {
 			if !ok {
 				continue
 			}
-			job := telegramJob{slug: slug, bindingID: binding.ID, chatID: binding.ChatID, comment: comment, delivery: delivery}
+			job := telegramJob{slug: slug, bindingID: binding.ID, chatID: binding.ChatID, allowPublic: binding.AllowPublic,
+				comment: comment, delivery: delivery}
 			if delivery.MessageID == 0 && (comment.Status != commentPending || !entry.CommentsEnabled) {
 				job.discard = true
 				return job, time.Time{}

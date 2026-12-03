@@ -541,6 +541,7 @@ function bindTelegramReview(section, endpoint) {
   const feedback = part('feedback');
   const command = part('command');
   const ids = part('ids');
+  const publicChannel = part('public-channel');
   const buttons = Array.from(panel.querySelectorAll('button'));
   let loaded = false;
   let busy = false;
@@ -557,9 +558,11 @@ function bindTelegramReview(section, endpoint) {
     command.value = view.pairing?.command ?? '';
     if (view.pairing) {
       const expires = new Date(view.pairing.expiresAt).toLocaleTimeString();
+      const destination = view.pairing.publicChannel || '私密频道';
+      if (view.pairing.publicChannel) publicChannel.value = view.pairing.publicChannel;
       part('instruction').textContent = view.pairing.error || (view.pairing.confirm
         ? '请在频道点击「确认绑定」，然后刷新状态。'
-        : '将 Bot 加为私密频道管理员并开启发帖权限，然后在频道发出这条命令。有效时间至 ' + expires + '。');
+        : '将 Bot 加为 ' + destination + ' 的管理员并开启发帖权限，然后在该频道发出这条命令。有效时间至 ' + expires + '。');
     }
     part('delivery').hidden = !view.failedDeliveries;
     part('failed').textContent = view.failedDeliveries ? view.failedDeliveries + ' 项通知发送或更新失败。' : '';
@@ -583,7 +586,10 @@ function bindTelegramReview(section, endpoint) {
     }
   }
 
-  part('generate').addEventListener('click', () => update('/pair', { method: 'POST' }));
+  part('generate').addEventListener('click', () => {
+    const channel = publicChannel.value.trim();
+    update('/pair', { method: 'POST', data: channel ? { publicChannel: channel } : undefined });
+  });
   part('refresh').addEventListener('click', () => update());
   part('copy').addEventListener('click', () => copySecret(command, feedback, part('copy')));
   part('reviewers').addEventListener('submit', event => {

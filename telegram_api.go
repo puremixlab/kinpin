@@ -131,6 +131,10 @@ type telegramChat struct {
 	ActiveUsernames []string `json:"active_usernames"`
 }
 
+func (chat telegramChat) isPublic() bool {
+	return chat.Username != "" || len(chat.ActiveUsernames) != 0
+}
+
 type telegramMessage struct {
 	ID          int64                         `json:"message_id"`
 	Chat        telegramChat                  `json:"chat"`

@@ -112,12 +112,12 @@ func waitTelegram(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func (t *telegramReview) privateChannel(ctx context.Context, id int64) (telegramChat, error) {
+func (t *telegramReview) moderationChannel(ctx context.Context, id int64, allowPublic bool) (telegramChat, error) {
 	var chat telegramChat
 	if err := t.client.call(ctx, "getChat", map[string]int64{"chat_id": id}, &chat); err != nil {
 		return chat, err
 	}
-	if chat.ID != id || chat.Type != "channel" || chat.Username != "" || len(chat.ActiveUsernames) != 0 {
+	if chat.ID != id || chat.Type != "channel" || (!allowPublic && chat.isPublic()) {
 		return chat, errTelegramPrivateChannel
 	}
 	return chat, nil
@@ -138,7 +138,7 @@ func (t *telegramReview) deliver(ctx context.Context, job telegramJob) {
 	delivery := job.delivery
 	if !job.discard {
 		if delivery.MessageID == 0 {
-			if _, err := t.privateChannel(ctx, job.chatID); err != nil {
+			if _, err := t.moderationChannel(ctx, job.chatID, job.allowPublic); err != nil {
 				t.recordDelivery(ctx, job, delivery, err)
 				return
 			}
@@ -241,10 +241,10 @@ func (t *telegramReview) handleChannelPost(ctx context.Context, post telegramMes
 	t.pairMu.Lock()
 	defer t.pairMu.Unlock()
 	slug, pair := t.store.findTelegramPair(code, time.Now())
-	if slug == "" || pair.MessageID != 0 {
+	if slug == "" || pair.MessageID != 0 || (pair.TargetChatID != 0 && pair.TargetChatID != post.Chat.ID) {
 		return nil
 	}
-	_, err := t.privateChannel(ctx, post.Chat.ID)
+	_, err := t.moderationChannel(ctx, post.Chat.ID, pair.TargetChatID != 0)
 	if errors.Is(err, errTelegramPrivateChannel) {
 		return t.store.updateTelegramPair(slug, code, 0, 0, "请在私密频道发送绑定命令。", time.Now())
 	}
@@ -296,12 +296,12 @@ func (t *telegramReview) handleCallback(ctx context.Context, query telegramCallb
 
 func (t *telegramReview) confirmChannel(ctx context.Context, query telegramCallback) error {
 	chatID, messageID := query.Message.Chat.ID, query.Message.ID
-	slug, code := t.store.findTelegramConfirmation(chatID, messageID, time.Now())
+	slug, pair := t.store.findTelegramConfirmation(chatID, messageID, time.Now())
 	if slug == "" {
 		t.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
 		return nil
 	}
-	chat, err := t.privateChannel(ctx, chatID)
+	chat, err := t.moderationChannel(ctx, chatID, pair.TargetChatID != 0)
 	if errors.Is(err, errTelegramPrivateChannel) {
 		t.answer(ctx, query.ID, "请将频道设为私密后再确认。", true)
 		return nil
@@ -319,7 +319,7 @@ func (t *telegramReview) confirmChannel(ctx context.Context, query telegramCallb
 		t.answer(ctx, query.ID, "请由频道管理员确认绑定。", true)
 		return nil
 	}
-	err = t.store.confirmTelegramPair(slug, code, chat.Title, chatID, messageID, query.From.ID, time.Now())
+	err = t.store.confirmTelegramPair(slug, pair.Code, chat.Title, chatID, messageID, query.From.ID, time.Now())
 	if errors.Is(err, errTelegramMessage) {
 		t.answer(ctx, query.ID, "确认已过期或已处理，请查看 Kinpin 设置。", true)
 		return nil
