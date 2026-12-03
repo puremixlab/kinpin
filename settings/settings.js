@@ -253,7 +253,6 @@ function showPage(focus = false) {
   walletLogin.hidden = adminSignIn;
   adminLoginForm.hidden = !adminSignIn;
   updateSocialButtons();
-  byId('admin-login-link').hidden = registration || adminPage;
   if (adminSignIn && !adminConfigured) {
     message(adminLoginMessage, '未配置管理员密码（KINPIN_ADMIN_PASSWORD）。', true);
   }

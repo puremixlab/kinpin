@@ -51,7 +51,7 @@ go run .
 
 ## 超级管理员与品牌
 
-从登录页选择「管理员登录」，使用部署时设置的 `KINPAGE_HOSTING_TOKEN` 进入 `/admin`。在「品牌设置」里可修改名称和主色，上传品牌标志和浏览器图标。保存后应用到首页、登录页和工作台，并保存在 `KINPAGE_HOSTING_STATE_FILE` 所在目录的 `branding.json` 中。图片支持 PNG、WebP、JPEG、SVG 和 ICO，每个文件最多 2 MiB。名字和主色留空时沿用部署默认。
+管理员直接打开 `/admin`，使用服务端配置的账号和密码登录。在「品牌设置」里可修改名称和主色，上传品牌标志和浏览器图标。保存后应用到首页、登录页和工作台，并保存在 `KINPAGE_HOSTING_STATE_FILE` 所在目录的 `branding.json` 中。图片支持 PNG、WebP、JPEG、SVG 和 ICO，每个文件最多 2 MiB。名字和主色留空时沿用部署默认。
 
 部署时也可以通过环境变量设置默认外观。在 Docker Compose 中，`KINPIN_BRAND_ASSETS_DIR` 指向宿主机图片目录，容器内从 `/brand` 读取这些文件。
 
