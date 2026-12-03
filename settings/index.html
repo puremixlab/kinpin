@@ -467,6 +467,16 @@
 
       <section class="card site-settings">
         <h3>站点设置</h3>
+        <form class="site-info" data-site-info>
+          <h4>站点信息</h4>
+          <p class="hint">站点标识 <code data-identifier></code></p>
+          <label>显示名称<input type="text" maxlength="80" autocomplete="off" data-display-name></label>
+          <label>发布来源<input type="text" required maxlength="260" spellcheck="false" autocapitalize="none" data-edit-source></label>
+          <div class="actions">
+            <button type="submit" class="secondary">保存站点信息</button>
+            <p class="message" data-info-message role="status"></p>
+          </div>
+        </form>
         <form class="gateway" data-settings hidden>
           <h4>公共网关</h4>
           <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
@@ -489,6 +499,10 @@
           <ul class="site-social-accounts" data-social-accounts></ul>
         </section>
         <p class="message" data-social-feedback role="status"></p>
+        <div class="actions site-removal">
+          <button type="button" class="secondary" data-delete-site>删除站点</button>
+          <p class="message" data-delete-message role="status"></p>
+        </div>
       </section>
 
       <details class="card comment-settings" data-comments>

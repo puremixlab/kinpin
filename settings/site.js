@@ -7,6 +7,12 @@ const states = {
 };
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
 export const socialNames = Object.freeze({ google: 'Google', github: 'GitHub' });
+const settingsErrors = {
+  invalid_display_name: '显示名称最多 80 个字符，请去除换行和其他控制字符。',
+  invalid_source: '请输入有效的 ENS 或 IPNS 发布来源。',
+  gateway_in_use: '该 ENS 名称已在另一个站点启用公共网关。',
+  gateway_unavailable: '公共网关仅支持可用的单级 ENS 名称。',
+};
 
 export function showStatus(element, status) {
   element.dataset.state = status;
@@ -28,6 +34,10 @@ export function showSiteLink(link, site) {
   link.title = link.href;
 }
 
+export function siteDisplayName(site) {
+  return site.displayName || site.slug;
+}
+
 function readiness(site) {
   if (site.status === 'degraded') {
     return ['旧版快照可访问', '最近一次检查未通过，可查看详情并重试。'];
@@ -44,7 +54,7 @@ function readiness(site) {
   return ['等待首次核验', '正在解析发布来源并核验整站内容。'];
 }
 
-export function renderSite(site, { api, message, getWalletSession, onUpdate, canDisconnectSocial }) {
+export function renderSite(site, { api, message, getWalletSession, onUpdate, onDelete, canDisconnectSocial }) {
   const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
   const snapshotTemplate = document.getElementById('snapshot-template');
   const part = name => card.querySelector(`[data-${name}]`);
@@ -55,20 +65,25 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
   const checkbox = part('enabled');
   const save = form.querySelector('button');
   const feedback = part('message');
+  const infoForm = part('site-info');
+  const nameInput = part('display-name');
+  const sourceInput = part('edit-source');
+  const infoFeedback = part('info-message');
+  const deleteButton = part('delete-site');
+  const deleteFeedback = part('delete-message');
   const bind = part('bind-wallet');
   const walletFeedback = part('wallet-feedback');
   const socialList = part('social-accounts');
   const socialFeedback = part('social-feedback');
   let current = site;
   let renderedVersions;
+  let infoRevision = 0;
 
-  part('name').textContent = site.slug;
-  part('source').textContent = site.source;
-  part('source-type').textContent = site.source.endsWith('.eth') ? 'ENS 发布来源' : 'IPNS 发布来源';
-  form.hidden = !site.gateway;
-  part('gateway-unavailable').hidden = Boolean(site.gateway);
+  part('identifier').textContent = site.slug;
+  nameInput.value = site.displayName ?? '';
+  nameInput.placeholder = site.slug;
+  sourceInput.value = site.source;
   checkbox.checked = Boolean(site.gateway?.enabled);
-  if (site.gateway) showLink(part('gateway'), site.gateway.url);
 
   function renderSnapshots(entry) {
     const versions = entry.snapshots;
@@ -125,7 +140,18 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
   }
 
   function show(entry) {
+    if (nameInput.value === (current.displayName ?? '')) nameInput.value = entry.displayName ?? '';
+    if (sourceInput.value === current.source) sourceInput.value = entry.source;
+    if (entry.gateway?.url !== current.gateway?.url || entry.gateway?.enabled !== current.gateway?.enabled) {
+      checkbox.checked = Boolean(entry.gateway?.enabled);
+    }
     current = entry;
+    part('name').textContent = siteDisplayName(entry);
+    part('source').textContent = entry.source;
+    part('source-type').textContent = entry.source.endsWith('.eth') ? 'ENS 发布来源' : 'IPNS 发布来源';
+    form.hidden = !entry.gateway;
+    part('gateway-unavailable').hidden = Boolean(entry.gateway);
+    if (entry.gateway) showLink(part('gateway'), entry.gateway.url);
     showStatus(part('status'), entry.status);
     const [title, description] = readiness(entry);
     part('readiness-title').textContent = title;
@@ -168,13 +194,16 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
     message(syncFeedback, shouldQueue ? '正在请求检查…' : '正在等待核验结果…');
     try {
       if (shouldQueue && current.status !== 'syncing') {
+        const requestRevision = infoRevision;
         const { payload } = await api(endpoint + '/sync', { method: 'POST' });
-        update(payload);
+        if (requestRevision === infoRevision) update(payload);
       }
       for (let attempt = 0; attempt < 12 && card.isConnected; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 1800));
         if (!card.isConnected) return;
+        const requestRevision = infoRevision;
         const { payload } = await api(endpoint);
+        if (requestRevision !== infoRevision) continue;
         update(payload);
         if (payload.lastChecked !== checkedAt && payload.status !== 'syncing') {
           message(syncFeedback, '已取得本次检查结果。');
@@ -190,6 +219,54 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
   }
 
   sync.addEventListener('click', () => check(true));
+  infoForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    const source = sourceInput.value.trim();
+    const changes = {};
+    if (name !== (current.displayName ?? '')) changes.displayName = name;
+    if (source !== current.source) changes.source = source;
+    if (!Object.keys(changes).length) {
+      message(infoFeedback, '站点信息已是最新。');
+      return;
+    }
+    const previousSource = current.source;
+    const controls = [...infoForm.elements];
+    for (const control of controls) control.disabled = true;
+    message(infoFeedback, '正在保存…');
+    try {
+      const { payload } = await api(endpoint + '/settings', { method: 'PUT', data: changes });
+      if (!card.isConnected) return;
+      infoRevision++;
+      nameInput.value = payload.displayName ?? '';
+      sourceInput.value = payload.source;
+      update(payload);
+      if (payload.source !== previousSource) {
+        message(infoFeedback, payload.commentsEnabled ? '已保存，正在核验新来源。请更新文章评论的嵌入代码。' : '已保存，正在核验新来源。');
+        check(false);
+      } else {
+        message(infoFeedback, '已保存站点信息。');
+      }
+    } catch (error) {
+      message(infoFeedback, settingsErrors[error.code] ?? error.message, true);
+    } finally {
+      for (const control of controls) control.disabled = false;
+    }
+  });
+  deleteButton.addEventListener('click', async () => {
+    if (!window.confirm(`删除站点「${site.slug}」？站点登记、历史快照记录、评论和绑定会一并移除。Kubo 已固定的内容会保留。`)) return;
+    deleteButton.disabled = true;
+    message(deleteFeedback, '正在删除…');
+    try {
+      const query = new URLSearchParams({ revision: current.revision ?? '' });
+      await api(endpoint + '?' + query, { method: 'DELETE' });
+      if (card.isConnected) onDelete(site.slug);
+    } catch (error) {
+      message(deleteFeedback, error.message, true);
+    } finally {
+      deleteButton.disabled = false;
+    }
+  });
   card.addEventListener('click', async event => {
     const button = event.target.closest('[data-copy-link]');
     if (!button) return;
@@ -238,10 +315,10 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
         method: 'PUT', data: { gatewayEnabled: checkbox.checked },
       });
       update(payload);
-      checkbox.checked = payload.gateway.enabled;
+      checkbox.checked = Boolean(payload.gateway?.enabled);
       message(feedback, checkbox.checked ? '已开启网关快照托管。' : '已关闭网关快照托管。');
     } catch (error) {
-      message(feedback, error.message, true);
+      message(feedback, settingsErrors[error.code] ?? error.message, true);
     } finally {
       save.disabled = checkbox.disabled = false;
     }

@@ -14,7 +14,10 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type hostingHandler struct {
@@ -29,6 +32,7 @@ type hostingHandler struct {
 	adminAuth      *adminAuth
 	brand          *brandState
 	telegram       *telegramReview
+	siteLifecycle  sync.RWMutex
 }
 
 type snapshotView struct {
@@ -40,7 +44,9 @@ type siteView struct {
 	CommentsEnabled         bool           `json:"commentsEnabled,omitempty"`
 	TelegramReviewAvailable bool           `json:"telegramReviewAvailable,omitempty"`
 	Slug                    string         `json:"slug"`
+	DisplayName             string         `json:"displayName,omitempty"`
 	Source                  string         `json:"source"`
+	Revision                string         `json:"revision,omitempty"`
 	Wallet                  string         `json:"wallet,omitempty"`
 	SocialProviders         []string       `json:"socialProviders,omitempty"`
 	Status                  string         `json:"status"`
@@ -80,6 +86,8 @@ func (a siteAccess) canView(entry site) bool {
 
 type siteAccessKey struct{}
 
+const deleteSitePattern = "DELETE /api/v1/sites/{slug}"
+
 func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.RoundTripper) *hostingHandler {
 	brand := cfg.brand
 	if brand == nil {
@@ -103,6 +111,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.admin.HandleFunc("POST /api/v1/sites/wallet/challenge", s.issueWalletChallenge)
 	s.admin.HandleFunc("POST /api/v1/sites/wallet/verify", s.verifyWalletChallenge)
 	s.admin.HandleFunc("GET /api/v1/sites/{slug}", s.getSite)
+	s.admin.HandleFunc(deleteSitePattern, s.deleteSite)
 	s.admin.HandleFunc("POST /api/v1/sites/{slug}/sync", s.syncSite)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/settings", s.updateSettings)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/access", s.updateAccess)
@@ -128,10 +137,14 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	baseHost := s.cfg.baseURL.Hostname()
 	if s.telegram != nil && s.telegram.matchesWebhook(host, r.URL.Path) {
+		defer s.lockSiteRequest(r)()
 		s.telegram.serveWebhook(w, r)
 		return
 	}
 	if host == baseHost {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/sites") || strings.HasPrefix(r.URL.Path, "/api/v1/comments/") {
+			defer s.lockSiteRequest(r)()
+		}
 		if publicCommentPath(r.URL.Path) {
 			s.commentsPublic.ServeHTTP(w, r)
 			return
@@ -185,6 +198,18 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// Keep authorization and request writes within the same lifetime of a registration.
+func (s *hostingHandler) lockSiteRequest(r *http.Request) func() {
+	if r.Method == http.MethodDelete {
+		if _, pattern := s.admin.Handler(r); pattern == deleteSitePattern {
+			s.siteLifecycle.Lock()
+			return s.siteLifecycle.Unlock
+		}
+	}
+	s.siteLifecycle.RLock()
+	return s.siteLifecycle.RUnlock
 }
 
 func (s *hostingHandler) authorize(r *http.Request) siteAccess {
@@ -342,6 +367,34 @@ func (s *hostingHandler) getSite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.view(entry))
 }
 
+func (s *hostingHandler) deleteSite(w http.ResponseWriter, r *http.Request) {
+	access := accessForRequest(r)
+	if !access.admin && !access.hasAccount() {
+		writeError(w, http.StatusForbidden, "administrator or account sign-in required")
+		return
+	}
+	entry, ok := s.visibleSite(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, errSiteMissing.Error())
+		return
+	}
+	if revision, set := r.URL.Query()["revision"]; set && (len(revision) != 1 || revision[0] != entry.SourceRevision) {
+		writeErrorCode(w, http.StatusConflict, "site_changed", "站点信息已更新，请刷新后再确认删除。")
+		return
+	}
+	if err := s.store.deleteSite(entry.Slug); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not delete site")
+		return
+	}
+	s.tracker.removePending(entry.Slug)
+	if entry.TelegramBot != nil {
+		if bot, err := s.telegram.botForSite(entry); err == nil {
+			bot.unregister(r.Context())
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *hostingHandler) syncSite(w http.ResponseWriter, r *http.Request) {
 	entry, ok := s.visibleSite(r)
 	if !ok {
@@ -358,27 +411,40 @@ func (s *hostingHandler) updateSettings(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, errSiteMissing.Error())
 		return
 	}
-	var input struct {
-		GatewayEnabled *bool `json:"gatewayEnabled"`
-	}
-	if !readObject(w, r, &input) || input.GatewayEnabled == nil {
-		writeError(w, http.StatusBadRequest, "expected a boolean gatewayEnabled value")
+	var input siteSettingsUpdate
+	if !readObject(w, r, &input) || (input.DisplayName == nil && input.Source == nil && input.GatewayEnabled == nil) {
+		writeError(w, http.StatusBadRequest, "expected displayName, source or gatewayEnabled")
 		return
 	}
-	if *input.GatewayEnabled && s.cfg.ensGatewayHost(entry.Source) == "" {
-		writeError(w, http.StatusBadRequest, "public gateway is unavailable for this source")
-		return
+	if input.DisplayName != nil {
+		name := strings.TrimSpace(*input.DisplayName)
+		if utf8.RuneCountInString(name) > maxSiteNameLength || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			writeErrorCode(w, http.StatusBadRequest, "invalid_display_name", "displayName must be up to 80 characters without control characters")
+			return
+		}
+		input.DisplayName = &name
 	}
-	entry, err := s.store.setGateway(entry.Slug, *input.GatewayEnabled)
-	if errors.Is(err, errGatewayUsed) {
-		writeError(w, http.StatusConflict, err.Error())
-		return
+	if input.Source != nil {
+		source, err := normalizeSource(*input.Source)
+		if err != nil {
+			writeErrorCode(w, http.StatusBadRequest, "invalid_source", err.Error())
+			return
+		}
+		input.Source = &source
 	}
-	if err != nil {
+	entry, sourceChanged, err := s.store.updateSettings(entry.Slug, input, s.cfg.ensGatewayHost)
+	switch {
+	case errors.Is(err, errGatewayUnavailable):
+		writeErrorCode(w, http.StatusBadRequest, "gateway_unavailable", err.Error())
+		return
+	case errors.Is(err, errGatewayUsed):
+		writeErrorCode(w, http.StatusConflict, "gateway_in_use", err.Error())
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not save settings")
 		return
 	}
-	if entry.GatewayEnabled && entry.ActiveENSTarget == "" {
+	if sourceChanged || (input.GatewayEnabled != nil && entry.GatewayEnabled && entry.ActiveENSTarget == "") {
 		s.tracker.queue(entry.Slug)
 	}
 	writeJSON(w, http.StatusOK, s.view(entry))
@@ -441,7 +507,8 @@ func (s *hostingHandler) view(entry site) siteView {
 		TelegramReviewAvailable: s.telegram != nil,
 		Wallet:                  entry.Wallet,
 		SocialProviders:         slices.Sorted(maps.Keys(entry.SocialAccounts)),
-		Slug:                    entry.Slug, Source: entry.Source, Status: "pending", URL: s.siteURL(entry.Slug),
+		Slug:                    entry.Slug, DisplayName: entry.DisplayName, Source: entry.Source, Revision: entry.SourceRevision,
+		Status: "pending", URL: s.siteURL(entry.Slug),
 		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),
 	}

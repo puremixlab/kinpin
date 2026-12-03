@@ -1,4 +1,4 @@
-import { showSiteLink, showStatus, showTime } from './site.js';
+import { showSiteLink, showStatus, showTime, siteDisplayName } from './site.js';
 
 export function siteHref(slug) {
   return '/console/sites?site=' + encodeURIComponent(slug);
@@ -36,7 +36,7 @@ export function renderOverview(entries) {
       link.className = 'overview-alert-site';
       link.href = siteHref(site.slug);
       link.dataset.consoleLink = '';
-      link.textContent = site.slug;
+      link.textContent = siteDisplayName(site);
       const detail = document.createElement('p');
       detail.className = 'overview-alert-detail';
       detail.textContent = alertDetail(site);
@@ -52,20 +52,20 @@ export function renderOverview(entries) {
     }));
   }
 
-  const recent = entries.flatMap(site => site.snapshots.map(snapshot => ({ slug: site.slug, snapshot })))
+  const recent = entries.flatMap(site => site.snapshots.map(snapshot => ({ site, snapshot })))
     .sort((a, b) => Date.parse(b.snapshot.verifiedAt) - Date.parse(a.snapshot.verifiedAt))
     .slice(0, 6);
   document.getElementById('recent-table').hidden = !recent.length;
   document.getElementById('recent-empty').hidden = recent.length > 0;
-  document.getElementById('recent-snapshots').replaceChildren(...recent.map(({ slug, snapshot }) => {
+  document.getElementById('recent-snapshots').replaceChildren(...recent.map(({ site, snapshot }) => {
     const row = document.createElement('tr');
     const name = document.createElement('th');
     name.scope = 'row';
-    const site = document.createElement('a');
-    site.href = siteHref(slug);
-    site.dataset.consoleLink = '';
-    site.textContent = slug;
-    name.append(site);
+    const link = document.createElement('a');
+    link.href = siteHref(site.slug);
+    link.dataset.consoleLink = '';
+    link.textContent = siteDisplayName(site);
+    name.append(link);
     const version = document.createElement('td');
     version.dataset.label = '内容版本';
     const cid = document.createElement('code');
@@ -87,11 +87,11 @@ export function renderDirectory(entries) {
   const status = document.getElementById('site-status-filter').value;
   const order = document.getElementById('site-sort').value;
   const matched = entries.filter(site => (!status || site.status === status) &&
-    (site.slug.includes(search) || site.source.toLowerCase().includes(search)));
+    (site.slug.includes(search) || site.source.toLowerCase().includes(search) || siteDisplayName(site).toLowerCase().includes(search)));
   if (order === 'checked') {
     matched.sort((a, b) => (Date.parse(b.lastChecked) || 0) - (Date.parse(a.lastChecked) || 0));
   } else {
-    matched.sort((a, b) => a.slug.localeCompare(b.slug));
+    matched.sort((a, b) => siteDisplayName(a).localeCompare(siteDisplayName(b)) || a.slug.localeCompare(b.slug));
   }
 
   const template = document.getElementById('site-row-template');
@@ -109,7 +109,7 @@ export function renderDirectory(entries) {
     const row = template.content.firstElementChild.cloneNode(true);
     const part = name => row.querySelector('[data-row-' + name + ']');
     part('site').href = siteHref(site.slug);
-    part('site').textContent = site.slug;
+    part('site').textContent = siteDisplayName(site);
     const source = part('source');
     source.textContent = site.source;
     source.title = site.source;

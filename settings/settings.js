@@ -1,4 +1,4 @@
-import { renderSite, socialNames } from './site.js';
+import { renderSite, siteDisplayName, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 import { applyBrand, setupBrandEditor } from './brand.js';
 import { setupSocialEditor } from './social-admin.js';
@@ -231,7 +231,7 @@ function showPage(focus = false) {
 
   const activeHeading = showLogin ? loginTitle : pageTitle;
   const introEl = byId(showLogin ? 'login-intro' : 'page-intro');
-  document.title = view === 'signIn' ? title : (site?.slug ?? title) + ' · ' + serviceName();
+  document.title = view === 'signIn' ? title : (site ? siteDisplayName(site) : title) + ' · ' + serviceName();
   activeHeading.textContent = title;
   introEl.textContent = description;
   introEl.hidden = !description;
@@ -298,7 +298,15 @@ function showPage(focus = false) {
 
   sites.replaceChildren();
   if (site) {
-    const card = renderSite(site, { api, message, getWalletSession, onUpdate: onSiteUpdate, canDisconnectSocial: !socialProvider });
+    const card = renderSite(site, {
+      api, message, getWalletSession, canDisconnectSocial: !socialProvider,
+      onUpdate(entry) {
+        onSiteUpdate(entry);
+        showCommentEmbed(card, entry);
+        document.title = siteDisplayName(entry) + ' · ' + serviceName();
+      },
+      onDelete: onSiteDelete,
+    });
     bindComments(card, site);
     sites.append(card);
   } else if (signedIn && destination === 'overview') {
@@ -313,6 +321,17 @@ function showPage(focus = false) {
 function onSiteUpdate(site) {
   const index = siteEntries.findIndex(entry => entry.slug === site.slug);
   if (index >= 0) siteEntries[index] = site;
+}
+
+function onSiteDelete(slug) {
+  siteEntries = siteEntries.filter(entry => entry.slug !== slug);
+  if (issuedTokenSlug === slug) {
+    issuedTokenSlug = '';
+    issuedSiteToken.value = '';
+  }
+  history.replaceState(null, '', '/console/sites');
+  showPage(true);
+  message(workspaceMessage, '站点已删除。');
 }
 
 function enterSettings(entries, isAdmin) {
@@ -400,6 +419,11 @@ async function copySecret(field, feedback, button) {
     field.select();
     message(feedback, '已选中，可用系统的复制命令保存。');
   }
+}
+
+function showCommentEmbed(card, site) {
+  card.querySelector('[data-comment-code]').value = '<script defer src="' + window.location.origin + '/comments.js" data-slug="' + site.slug
+    + '" data-site="' + site.source + '"></script>';
 }
 
 function bindComments(card, site) {
@@ -496,8 +520,7 @@ function bindComments(card, site) {
     }
   }
 
-  code.value = '<script defer src="' + window.location.origin + '/comments.js" data-slug="' + site.slug
-    + '" data-site="' + site.source + '"></script>';
+  showCommentEmbed(card, site);
   showEnabled(Boolean(site.commentsEnabled));
   const commentCopy = part('copy');
   commentCopy.addEventListener('click', async () => {

@@ -21,8 +21,9 @@ var (
 )
 
 const (
-	maxSlugLength    = 40
-	snapshotIDLength = 16
+	maxSlugLength     = 40
+	maxSiteNameLength = 80
+	snapshotIDLength  = 16
 )
 
 type snapshot struct {
@@ -39,7 +40,9 @@ type site struct {
 	Telegram        telegramSite      `json:"telegram,omitzero"`
 	TelegramBot     *telegramSiteBot  `json:"telegramBot,omitempty"`
 	Slug            string            `json:"slug"`
+	DisplayName     string            `json:"displayName,omitempty"`
 	Source          string            `json:"source"`
+	SourceRevision  string            `json:"sourceRevision,omitempty"`
 	ActiveID        string            `json:"activeId,omitempty"`
 	ActiveENSTarget string            `json:"activeEnsTarget,omitempty"`
 	GatewayEnabled  bool              `json:"gatewayEnabled,omitempty"`

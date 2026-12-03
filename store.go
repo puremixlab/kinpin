@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
@@ -15,19 +16,26 @@ import (
 )
 
 var (
-	errSlugTaken   = errors.New("slug is already registered to a different source")
-	errSiteMissing = errors.New("site not found")
-	errGatewayUsed = errors.New("public gateway is already enabled for this ENS name")
-	errTokenUsed   = errors.New("token is already assigned to another site")
-	errCodeUsed    = errors.New("activation code has already been redeemed")
-	errWalletBound = errors.New("this site already belongs to a wallet")
-	errSocialBound = errors.New("this site already has a different account for this provider")
+	errSlugTaken          = errors.New("slug is already registered to a different source")
+	errSiteMissing        = errors.New("site not found")
+	errGatewayUsed        = errors.New("public gateway is already enabled for this ENS name")
+	errGatewayUnavailable = errors.New("public gateway is unavailable for this source")
+	errTokenUsed          = errors.New("token is already assigned to another site")
+	errCodeUsed           = errors.New("activation code has already been redeemed")
+	errWalletBound        = errors.New("this site already belongs to a wallet")
+	errSocialBound        = errors.New("this site already has a different account for this provider")
 )
 
 type siteStore struct {
 	mu    sync.RWMutex
 	db    *sql.DB
 	sites map[string]site
+}
+
+type siteSettingsUpdate struct {
+	DisplayName    *string `json:"displayName"`
+	Source         *string `json:"source"`
+	GatewayEnabled *bool   `json:"gatewayEnabled"`
 }
 
 func (s *siteStore) Close() error {
@@ -70,7 +78,7 @@ func (s *siteStore) add(slug, source string) (site, bool, error) {
 		}
 		return copySite(current), false, nil
 	}
-	entry := site{Slug: slug, Source: source, Snapshots: []snapshot{}}
+	entry := site{Slug: slug, Source: source, SourceRevision: rand.Text(), Snapshots: []snapshot{}}
 	return entry, true, s.saveLocked(entry)
 }
 
@@ -86,6 +94,13 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID,
 			return site{}, false, errCodeUsed
 		}
 	}
+	var deletedActivation bool
+	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM deleted_site_activations WHERE id = ?)", activationID).Scan(&deletedActivation); err != nil {
+		return site{}, false, fmt.Errorf("check redeemed activation: %w", err)
+	}
+	if deletedActivation {
+		return site{}, false, errCodeUsed
+	}
 	if _, exists := s.sites[slug]; exists {
 		return site{}, false, errSlugTaken
 	}
@@ -94,7 +109,7 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID,
 	}
 	entry := site{
 		Slug: slug, Source: source, Wallet: access.wallet, ActivationID: activationID, TokenHash: tokenHash,
-		Snapshots: []snapshot{},
+		SourceRevision: rand.Text(), Snapshots: []snapshot{},
 	}
 	if access.social.provider != "" {
 		entry.SocialAccounts = map[string]string{access.social.provider: access.social.hash}
@@ -106,17 +121,18 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID,
 func (s *siteStore) saveSync(entry site) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// A sync can finish after the customer has saved settings or changed credentials.
-	current := s.sites[entry.Slug]
-	entry.GatewayEnabled = current.GatewayEnabled
-	entry.TokenHash = current.TokenHash
-	entry.Wallet = current.Wallet
-	entry.SocialAccounts = current.SocialAccounts
-	entry.CommentsEnabled = current.CommentsEnabled
-	entry.Comments = current.Comments
-	entry.Telegram = current.Telegram
-	entry.TelegramBot = current.TelegramBot
-	return s.saveLocked(entry)
+	current, ok := s.sites[entry.Slug]
+	// A check belongs to the source and registration that started it.
+	if !ok || current.SourceRevision != entry.SourceRevision {
+		return nil
+	}
+	current.ActiveID = entry.ActiveID
+	current.ActiveENSTarget = entry.ActiveENSTarget
+	current.Snapshots = entry.Snapshots
+	current.LastChecked = entry.LastChecked
+	current.Observed = entry.Observed
+	current.LastError = entry.LastError
+	return s.saveLocked(current)
 }
 
 func (s *siteStore) bindWallet(slug, wallet string, replace bool) (site, error) {
@@ -185,25 +201,78 @@ func (s *siteStore) gatewaySite(source string) (site, bool) {
 	return site{}, false
 }
 
-func (s *siteStore) setGateway(slug string, enabled bool) (site, error) {
+func (s *siteStore) updateSettings(slug string, changes siteSettingsUpdate, ensGatewayHost func(string) string) (site, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.sites[slug]
 	if !ok {
-		return site{}, errSiteMissing
+		return site{}, false, errSiteMissing
 	}
-	if entry.GatewayEnabled == enabled {
-		return copySite(entry), nil
+	name, source, enabled := entry.DisplayName, entry.Source, entry.GatewayEnabled
+	if changes.DisplayName != nil {
+		name = *changes.DisplayName
 	}
-	if enabled {
+	if changes.Source != nil {
+		source = *changes.Source
+	}
+	if changes.GatewayEnabled != nil {
+		enabled = *changes.GatewayEnabled
+	}
+	sourceChanged := source != entry.Source
+	if enabled && (sourceChanged || changes.GatewayEnabled != nil) && ensGatewayHost(source) == "" {
+		if changes.GatewayEnabled != nil {
+			return site{}, false, errGatewayUnavailable
+		}
+		enabled = false
+	}
+	if enabled && (sourceChanged || !entry.GatewayEnabled) {
 		for _, other := range s.sites {
-			if other.GatewayEnabled && other.Source == entry.Source {
-				return site{}, errGatewayUsed
+			if other.Slug != slug && other.GatewayEnabled && other.Source == source {
+				return site{}, false, errGatewayUsed
 			}
 		}
 	}
+	if !sourceChanged && name == entry.DisplayName && enabled == entry.GatewayEnabled {
+		return copySite(entry), false, nil
+	}
+	if sourceChanged {
+		entry.Source = source
+		entry.SourceRevision = rand.Text()
+		entry.ActiveENSTarget = ""
+		entry.LastChecked = nil
+		entry.Observed = ""
+		entry.LastError = ""
+	}
+	entry.DisplayName = name
 	entry.GatewayEnabled = enabled
-	return copySite(entry), s.saveLocked(entry)
+	return copySite(entry), sourceChanged, s.saveLocked(entry)
+}
+
+func (s *siteStore) deleteSite(slug string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.sites[slug]
+	if !ok {
+		return errSiteMissing
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if entry.ActivationID != "" {
+		if _, err := tx.Exec("INSERT INTO deleted_site_activations (id) VALUES (?) ON CONFLICT (id) DO NOTHING", entry.ActivationID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec("DELETE FROM sites WHERE slug = ?", slug); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	delete(s.sites, slug)
+	return nil
 }
 
 func (s *siteStore) slugForToken(hash string) string {

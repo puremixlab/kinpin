@@ -710,7 +710,8 @@ select option { background: #0d121f; color: var(--ink); }
 .snapshot-list a { white-space: nowrap; }
 .current-tag { padding: .15rem .42rem; font-size: .71rem; }
 
-.gateway, .gateway-unavailable, .wallet-setting { margin-top: .9rem; }
+.site-info, .gateway, .gateway-unavailable, .wallet-setting, .site-removal { margin-top: .9rem; }
+.site-info label { display: block; margin-top: .65rem; }
 .gateway-url { display: inline-block; margin-top: .28rem; font: .87rem/1.5 var(--mono); }
 .check { display: flex; align-items: start; gap: .52rem; cursor: pointer; margin-block: .72rem .26rem; }
 .check input { margin: .15rem 0 0; inline-size: 1.09rem; block-size: 1.09rem; accent-color: var(--brand); flex: 0 0 auto; }

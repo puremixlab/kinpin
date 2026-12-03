@@ -36,6 +36,12 @@ func (t *tracker) queue(slug string) {
 	}
 }
 
+func (t *tracker) removePending(slug string) {
+	t.mu.Lock()
+	delete(t.pending, slug)
+	t.mu.Unlock()
+}
+
 func (t *tracker) syncing(slug string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

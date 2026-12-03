@@ -31,6 +31,10 @@ func openStore(dbFile, legacyFile string) (*siteStore, error) {
 		db.Close()
 		return nil, fmt.Errorf("initialize site database %q: %w", dbFile, err)
 	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS deleted_site_activations (id TEXT NOT NULL PRIMARY KEY) WITHOUT ROWID`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("initialize deleted-site activation log: %w", err)
+	}
 	sites, err := readSQLiteSites(db)
 	if err != nil {
 		db.Close()

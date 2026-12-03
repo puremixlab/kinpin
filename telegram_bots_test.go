@@ -266,4 +266,10 @@ func TestSiteTelegramBotsUseSeparateWebhookAndReviewState(t *testing.T) {
 	if alpha.url != "" || beta.url == "" || entry.TelegramBot != nil || entry.Comments[0].Status != commentApproved {
 		t.Fatal("removing one bot changed another webhook or removed its site's comment")
 	}
+	betaWebhook := beta.url
+	request(http.MethodDelete, origin+"/api/v1/sites/beta", admin, "", nil, http.StatusNoContent)
+	if _, ok := store.get("beta"); ok || beta.url != "" {
+		t.Fatal("deleting a site kept its registration or owned webhook")
+	}
+	request(http.MethodPost, betaWebhook, "", beta.secret, map[string]any{}, http.StatusNotFound)
 }

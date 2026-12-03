@@ -60,7 +60,8 @@ Telegram 向 `POST /api/v1/integrations/telegram/webhook/{slug}/{botId}` 投递�
 | `GET /api/v1/sites` | `200`，站点对象数组 | 列出当前登录可查看的站点，按 `slug` 排序 |
 | `GET /api/v1/sites/{slug}` | `200`，站点对象 | 查看状态、当前快照和历史快照 |
 | `POST /api/v1/sites/{slug}/sync` | `202`，站点对象 | 把一次版本检查加入队列 |
-| `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 设置是否通过公共网关提供已核验版本 |
+| `PUT /api/v1/sites/{slug}/settings` | `200`，站点对象 | 更改显示名称、发布来源或公共网关设置 |
+| `DELETE /api/v1/sites/{slug}` | `204` | 管理员或已关联的账号删除站点登记 |
 | `PUT /api/v1/sites/{slug}/access` | `204` | 管理员或已关联的账号为站点设置或撤销客户令牌 |
 | `PUT /api/v1/sites/{slug}/wallet` | `200`，站点对象 | 关联钱包到已有站点 |
 | `GET /api/v1/admin/brand` | `200`，品牌设置 | 用管理员令牌读取当前名称、主色、标志和图标地址 |
@@ -182,7 +183,9 @@ Content-Type: application/json
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
 | `slug` | string | 登记的站点标识 |
+| `displayName` | string，可省略 | 站点的显示名称，空白时界面使用站点标识 |
 | `source` | string | 规范化后的 ENS 或 IPNS 名称 |
+| `revision` | string，可省略 | 登记或发布来源的版本，用于确认删除时对应的是同一份登记 |
 | `status` | string | 当前同步状态，见下表 |
 | `url` | string | 长期托管网址，内容随当前快照更新 |
 | `lastChecked` | string，可省略 | 最近一次检查完成的 UTC 时间，使用 RFC 3339 |
@@ -205,7 +208,9 @@ Content-Type: application/json
 
 是否显示可打开的托管链接，以响应中是否有 `current` 为准。`syncing` 和 `degraded` 也可能带有可用的 `current`。确认**本次发布**已固定时，将 `current.path` 与本次发布的目标路径比较。`observed` 可用来显示服务已经看到的待核验目标。
 
-### 公共网关设置
+### 站点信息和公共网关
+
+`PUT /api/v1/sites/{slug}/settings` 可以提交 `displayName`、`source`、`gatewayEnabled` 中一个或多个字段。显示名称最多 80 个字符，传空字符串可以清除。发布来源使用 ENS 或 IPNS 名称。更改来源会自动排队核验，期间继续提供上一次通过核验的快照。历史快照仍使用原来的链接。文章评论的嵌入代码会跟随新来源更新。
 
 ```http
 PUT /api/v1/sites/example/settings HTTP/1.1
@@ -219,6 +224,10 @@ Content-Type: application/json
 使用 `false` 关闭。相同请求可以重试。服务已接入公共网关，且站点来源是可用的单级 `.eth` 名称时，返回的站点对象会包含 `gateway`。例如 `{"url":"https://example.gateway.example/","enabled":true}`。同一个 ENS 名称可以在一个托管站点启用。
 
 `enabled` 表示设置已保存。原地址在 ENS 的内容记录与已核验版本的来源一致时由 Kinpin 提供快照，响应头 `X-Kinpin-Snapshot` 包含快照 ID。开关关闭、尚无匹配的已核验版本或服务暂时不可达时，公共网关继续按当前 ENS 记录解析。托管网址和快照网址可以独立使用。
+
+### 删除站点
+
+管理员、关联钱包或关联社交账号可以调用 `DELETE /api/v1/sites/{slug}`。此操作会清除站点登记、历史快照记录、评论和本站绑定，并保留 Kubo 中的固定内容。客户令牌无权删除登记。可以把站点对象中的 `revision` 作为同名查询参数传入，旧站点省略该字段时传空字符串。如果登记或来源已经变更，带版本的删除请求会返回 `409`。删除后，已使用的客户开通码仍标记为已用。
 
 ### 客户令牌
 
