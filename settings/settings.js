@@ -1,6 +1,7 @@
 import { renderSite, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 import { applyBrand, setupBrandEditor } from './brand.js';
+import { setupSocialEditor } from './social-admin.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -34,20 +35,18 @@ window.addEventListener('storage', event => {
 });
 
 const byId = id => document.getElementById(id);
-const signIn = byId('sign-in');
 const signOut = byId('sign-out');
-const key = byId('key');
-const loginMessage = byId('login-message');
 const loginPanel = byId('login-panel');
 const loginTitle = byId('login-title');
-const loginMethods = byId('login-methods');
-const defaultKeyHelp = byId('key-help').textContent;
-const methodButtons = [...loginMethods.querySelectorAll('button')];
 const walletLogin = byId('wallet-login');
 const walletButton = byId('wallet-sign-in');
 const walletMessage = byId('wallet-message');
-const tokenButton = byId('token-sign-in');
-const revealKey = byId('reveal-key');
+const adminLoginForm = byId('admin-login-form');
+const adminUsernameInput = byId('admin-username');
+const adminPasswordInput = byId('admin-password');
+const revealAdminPassword = byId('reveal-admin-password');
+const adminSignInButton = byId('admin-sign-in');
+const adminLoginMessage = byId('admin-login-message');
 const socialButtons = [...document.querySelectorAll('[data-social-provider]')];
 const socialHelp = byId('social-login-help');
 const socialMessage = byId('social-login-message');
@@ -74,6 +73,9 @@ const workspaceMessage = byId('workspace-message');
 let token = '';
 let socialProvider = '';
 let socialRef = '';
+let adminUser = '';
+let adminRef = '';
+let adminConfigured = true;
 let enabledSocial = new Set();
 let activationAttempt;
 let issuedTokenSlug = '';
@@ -82,17 +84,24 @@ let siteEntries = [];
 let sessionIsAdmin = false;
 
 const serviceName = () => document.body.dataset.serviceName || 'Kinpin';
+const activeCookieRef = () => (consolePage() === 'admin' ? (adminRef || socialRef) : (socialRef || adminRef));
 const brandEditor = setupBrandEditor({ api, message, onSave: brand => {
   applyBrand(brand);
   showPage();
 } });
+const socialEditor = setupSocialEditor({
+  api,
+  message,
+  copySecret,
+  onSave: () => refreshAuthOptions(),
+});
 
 const pageCopy = {
   activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
   activate: ['登记站点', ''],
   adminActivate: ['登记站点', ''],
   signIn: ['', '管理已固定站点与历史快照。'],
-  adminSignIn: ['超级管理员登录', '使用部署时配置的管理员令牌进入。'],
+  adminSignIn: ['超级管理员登录', '使用管理员账号与密码登录。'],
   detail: ['站点详情', ''],
   overview: ['概览', ''],
   directory: ['站点', ''],
@@ -100,12 +109,15 @@ const pageCopy = {
   admin: ['超级管理员', ''],
 };
 
-const sessionIdentity = () => token || socialRef;
+const sessionIdentity = () => token || adminRef || socialRef;
 const hasAccount = () => sessionIsAdmin || Boolean(walletAddress || socialProvider);
 
 async function api(path, {
-  method = 'GET', data, authorization = token ? `Bearer ${token}` : '', cookies = !authorization && Boolean(socialProvider),
-  sessionRef = cookies ? socialRef : '',
+  method = 'GET',
+  data,
+  authorization = token ? `Bearer ${token}` : '',
+  cookies = !authorization && Boolean(adminRef || socialProvider),
+  sessionRef = cookies ? activeCookieRef() : '',
 } = {}) {
   const requestSession = sessionIdentity();
   const headers = { Accept: 'application/json' };
@@ -123,17 +135,18 @@ async function api(path, {
   }
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
-    if (cookies && response.status === 401 && socialRef && requestSession === socialRef) {
+    if (cookies && response.status === 401 && sessionRef && sessionRef === activeCookieRef()) {
+      const wasAdmin = sessionRef === adminRef;
       clearSession();
-      message(socialMessage, '社交登录已到期，请重新登录。', true);
+      message(wasAdmin ? adminLoginMessage : socialMessage, '登录已到期，请重新登录。', true);
     }
     const messages = {
-      401: cookies ? '登录已到期，请重新登录。' : '令牌无效或已撤销。',
-      403: cookies ? '当前账号没有操作权限。' : '当前令牌没有操作权限。',
+      401: cookies ? '登录已到期，请重新登录。' : (failure?.error || '认证失败，请重试。'),
+      403: '当前账号没有操作权限。',
       404: '当前登录无法管理这个站点。',
       409: '这个 ENS 名称已经在另一个托管站点开启了公共网关。',
     };
-    const error = new Error(messages[response.status] ?? '服务暂时无法处理请求，请稍后重试。');
+    const error = new Error(failure?.code ? (failure.error || messages[response.status]) : (messages[response.status] ?? failure?.error ?? '服务暂时无法处理请求，请稍后重试。'));
     throw Object.assign(error, { status: response.status, code: failure?.code });
   }
   const payload = response.status === 204 ? null : await response.json();
@@ -146,29 +159,15 @@ function message(element, content, error = false) {
   element.toggleAttribute('data-error', error);
 }
 
-function showTokenValue(visible) {
-  key.type = visible ? 'text' : 'password';
-  revealKey.textContent = visible ? '隐藏令牌' : '显示令牌';
-}
-
-function showLoginMethod(method) {
-  const useToken = method === 'token';
-  walletLogin.hidden = useToken;
-  signIn.hidden = !useToken;
-  for (const button of methodButtons) {
-    button.setAttribute('aria-pressed', String(button.dataset.loginMethod === method));
-  }
-  if (useToken) {
-    message(walletMessage, '');
-  } else {
-    signIn.reset();
-    showTokenValue(false);
-    message(loginMessage, '');
-  }
+function showAdminPassword(visible) {
+  adminPasswordInput.type = visible ? 'text' : 'password';
+  revealAdminPassword.textContent = visible ? '隐藏密码' : '显示密码';
 }
 
 function setLoginBusy(busy, button, label) {
-  for (const control of [...methodButtons, walletButton, key, revealKey, tokenButton]) control.disabled = busy;
+  for (const control of [walletButton, adminUsernameInput, adminPasswordInput, revealAdminPassword, adminSignInButton]) {
+    control.disabled = busy;
+  }
   updateSocialButtons();
   button.setAttribute('aria-busy', String(busy));
   button.firstElementChild.textContent = label;
@@ -193,11 +192,9 @@ for (const button of socialButtons) {
   });
 }
 
-for (const button of methodButtons) {
-  button.addEventListener('click', () => showLoginMethod(button.dataset.loginMethod));
-}
-revealKey.addEventListener('click', () => showTokenValue(key.type === 'password'));
-key.addEventListener('input', () => message(loginMessage, ''));
+revealAdminPassword.addEventListener('click', () => showAdminPassword(adminPasswordInput.type === 'password'));
+adminUsernameInput.addEventListener('input', () => message(adminLoginMessage, ''));
+adminPasswordInput.addEventListener('input', () => message(adminLoginMessage, ''));
 
 function consolePage() {
   switch (location.pathname) {
@@ -253,21 +250,20 @@ function showPage(focus = false) {
   }
 
   loginPanel.hidden = !showLogin;
-  loginMethods.hidden = registration || adminSignIn;
+  walletLogin.hidden = adminSignIn;
+  adminLoginForm.hidden = !adminSignIn;
   updateSocialButtons();
   byId('admin-login-link').hidden = registration || adminPage;
-  byId('key-label').textContent = adminSignIn ? '管理员令牌' : '访问令牌';
-  byId('key-help').textContent = adminSignIn ? '输入部署时配置的管理员令牌。' : defaultKeyHelp;
-  tokenButton.firstElementChild.textContent = adminSignIn ? '进入管理后台' : '进入工作台';
-  if (adminSignIn) showLoginMethod('token');
-  else if (showLogin && registration) showLoginMethod('wallet');
+  if (adminSignIn && !adminConfigured) {
+    message(adminLoginMessage, '未配置管理员密码（KINPIN_ADMIN_PASSWORD）。', true);
+  }
   byId('page-heading').hidden = showLogin;
   byId('access-panel').hidden = !canRegister;
   activate.hidden = !canRegister;
   byId('activation-code-field').hidden = sessionIsAdmin;
   activationCode.required = !sessionIsAdmin;
   const identity = walletAddress || (socialProvider ? socialNames[socialProvider] + ' 账号'
-    : sessionIsAdmin ? '管理员令牌' : '站点令牌');
+    : sessionIsAdmin ? `管理员（${adminUser || 'admin'}）` : '');
   byId('activation-wallet').textContent = sessionIsAdmin ? '管理员登记' : identity;
   signOut.hidden = !sessionIdentity();
   const sessionLabel = byId('session-label');
@@ -296,6 +292,7 @@ function showPage(focus = false) {
     byId('admin-site-count').textContent = siteEntries.length;
     byId('admin-ready-count').textContent = siteEntries.filter(site => site.current).length;
     brandEditor.load();
+    socialEditor.load();
   }
   byId('activation-result').hidden = !site || site.slug !== issuedTokenSlug || !issuedSiteToken.value;
 
@@ -549,31 +546,42 @@ walletButton.addEventListener('click', async () => {
   }
 });
 
-signIn.addEventListener('submit', async event => {
+adminLoginForm.addEventListener('submit', async event => {
   event.preventDefault();
-  if (tokenButton.disabled || loginPanel.hidden || signIn.hidden) return;
-  const suppliedToken = key.value.trim();
-  const adminSignIn = consolePage() === 'admin';
-  if (!suppliedToken) {
-    message(loginMessage, '请输入访问令牌。', true);
-    key.focus();
+  if (adminSignInButton.disabled || loginPanel.hidden || adminLoginForm.hidden) return;
+  const username = adminUsernameInput.value.trim();
+  const password = adminPasswordInput.value;
+  if (!username || !password) {
+    message(adminLoginMessage, '请输入管理员账号与密码。', true);
+    (username ? adminPasswordInput : adminUsernameInput).focus();
     return;
   }
-  setLoginBusy(true, tokenButton, '正在验证令牌…');
-  message(loginMessage, '');
+  setLoginBusy(true, adminSignInButton, '正在验证登录…');
+  message(adminLoginMessage, '');
   try {
-    const { payload: entries, isAdmin } = await api('/api/v1/sites', { authorization: 'Bearer ' + suppliedToken });
-    if (adminSignIn && !isAdmin) {
-      message(loginMessage, '请输入部署时配置的管理员令牌。', true);
-      return;
-    }
-    token = suppliedToken;
-    showLoginMethod('wallet');
+    const { payload: loginData } = await api('/api/v1/admin/login', {
+      method: 'POST',
+      authorization: '',
+      cookies: true,
+      sessionRef: '',
+      data: { username, password },
+    });
+    const session = loginData?.session;
+    if (!session?.ref) throw new Error('登录状态无效，请重试。');
+    const { payload: entries, isAdmin } = await api('/api/v1/sites', {
+      authorization: '',
+      cookies: true,
+      sessionRef: session.ref,
+    });
+    adminUser = session.username;
+    adminRef = session.ref;
+    adminLoginForm.reset();
+    showAdminPassword(false);
     enterSettings(entries, isAdmin);
   } catch (error) {
-    message(loginMessage, error.message, true);
+    message(adminLoginMessage, error.message, true);
   } finally {
-    setLoginBusy(false, tokenButton, adminSignIn ? '进入管理后台' : '进入工作台');
+    setLoginBusy(false, adminSignInButton, '登录管理后台');
   }
 });
 
@@ -649,7 +657,7 @@ claimSite.addEventListener('submit', async event => {
   } catch (error) {
     const errors = {
       invalid_site_token: '站点令牌无效，请使用登记该站点时取得的令牌。',
-      social_already_bound: '这个站点已关联同一平台的另一个账号。可以用站点令牌登录，在站点设置里解除原有的关联。',
+      social_already_bound: '这个站点已关联同一平台的另一个账号。可用钱包或管理员账号在站点设置里解除原有的关联。',
     };
     message(claimMessage, errors[error.code] ?? error.message, true);
   } finally {
@@ -662,7 +670,7 @@ issueCode.addEventListener('click', async () => {
   message(issueMessage, '正在生成开通码…');
   try {
     const { payload } = await api('/api/v1/sites/activation-codes', { method: 'POST' });
-    if (!token || operator.hidden) return;
+    if (!sessionIdentity() || operator.hidden) return;
     const expiry = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(payload.expiresAt));
     document.getElementById('activation-expiry').textContent = `请在 ${expiry} 前使用。`;
     issuedActivationCode.value = payload.code;
@@ -683,39 +691,41 @@ document.getElementById('copy-activation-code').addEventListener('click', event 
 });
 
 function clearSession() {
-  token = walletAddress = issuedTokenSlug = socialProvider = socialRef = '';
+  token = walletAddress = issuedTokenSlug = socialProvider = socialRef = adminUser = adminRef = '';
   sessionIsAdmin = false;
   siteEntries = [];
   activationAttempt = undefined;
   activate.reset();
   claimSite.reset();
+  adminLoginForm.reset();
+  showAdminPassword(false);
   brandEditor.reset();
+  socialEditor.reset();
   for (const id of ['sites', 'site-list', 'recent-snapshots']) byId(id).replaceChildren();
   byId('site-filter').value = '';
   byId('site-status-filter').value = '';
   issuedSiteToken.value = issuedActivationCode.value = '';
   issueResult.hidden = true;
-  showLoginMethod('wallet');
-  for (const feedback of [walletMessage, activationMessage, siteListMessage, issueMessage, socialMessage, claimMessage, sessionMessage]) {
+  for (const feedback of [walletMessage, adminLoginMessage, activationMessage, siteListMessage, issueMessage, socialMessage, claimMessage, sessionMessage]) {
     message(feedback, '');
   }
   showPage();
 }
 
 signOut.addEventListener('click', async () => {
-  if (socialProvider) {
+  if (socialProvider || adminRef) {
     signOut.disabled = true;
     try {
-      await api('/api/v1/auth/logout', { method: 'POST' });
+      await api('/api/v1/auth/logout', { method: 'POST', authorization: '', cookies: true });
     } catch (error) {
-      if (socialProvider) message(sessionMessage, '退出尚未完成，请重试。', true);
+      if (socialProvider || adminRef) message(sessionMessage, '退出尚未完成，请重试。', true);
       return;
     } finally {
       signOut.disabled = false;
     }
   }
   clearSession();
-  (consolePage() === 'admin' ? key : walletButton).focus();
+  (consolePage() === 'admin' ? adminUsernameInput : walletButton).focus();
 });
 
 document.addEventListener('click', event => {
@@ -735,8 +745,17 @@ window.ethereum?.on?.('accountsChanged', accounts => {
   }
 });
 
+async function refreshAuthOptions() {
+  const { payload: options } = await api('/api/v1/auth/session', { authorization: '', cookies: true, sessionRef: '' });
+  enabledSocial = new Set(options.providers);
+  adminConfigured = options.adminConfigured !== false;
+  socialHelp.textContent = '';
+  socialHelp.hidden = true;
+  updateSocialButtons();
+  return options;
+}
+
 async function restoreSocialSession() {
-  if (consolePage() === 'admin') return;
   const current = new URL(location.href);
   const loginStatus = current.searchParams.get('socialLogin');
   if (loginStatus) {
@@ -751,24 +770,51 @@ async function restoreSocialSession() {
   }
   let options;
   try {
-    ({ payload: options } = await api('/api/v1/auth/session', { authorization: '', cookies: true }));
+    options = await refreshAuthOptions();
   } catch {
-    message(socialHelp, '暂时无法获取社交登录状态。', true);
+    message(socialHelp, '暂时无法获取登录配置状态。', true);
     return;
   }
-  enabledSocial = new Set(options.providers);
-  socialHelp.textContent = '';
-  socialHelp.hidden = true;
-  updateSocialButtons();
-  const session = options.session;
-  if (!session?.ref || !Object.hasOwn(socialNames, session.provider) || sessionIdentity()) return;
-  try {
-    const { payload: entries } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: session.ref });
-    socialProvider = session.provider;
-    socialRef = session.ref;
-    enterSettings(entries, false);
-  } catch (error) {
-    if (!sessionIdentity()) message(socialMessage, error.message, true);
+  if (sessionIdentity()) return;
+  const adminSess = options.adminSession;
+  const socialSess = options.session;
+  const onAdmin = consolePage() === 'admin';
+  if (onAdmin && adminSess?.ref) {
+    try {
+      const { payload: entries, isAdmin } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: adminSess.ref });
+      adminUser = adminSess.username;
+      adminRef = adminSess.ref;
+      enterSettings(entries, isAdmin);
+    } catch (error) {
+      if (!sessionIdentity()) message(adminLoginMessage, error.message, true);
+    }
+    return;
+  }
+  if (!onAdmin && socialSess?.ref && Object.hasOwn(socialNames, socialSess.provider)) {
+    try {
+      const { payload: entries } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: socialSess.ref });
+      socialProvider = socialSess.provider;
+      socialRef = socialSess.ref;
+      enterSettings(entries, false);
+    } catch (error) {
+      if (!sessionIdentity()) message(socialMessage, error.message, true);
+    }
+    return;
+  }
+  if (!onAdmin && adminSess?.ref) {
+    try {
+      const { payload: entries, isAdmin } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: adminSess.ref });
+      adminUser = adminSess.username;
+      adminRef = adminSess.ref;
+      enterSettings(entries, isAdmin);
+    } catch {}
+  } else if (onAdmin && socialSess?.ref && Object.hasOwn(socialNames, socialSess.provider)) {
+    try {
+      const { payload: entries } = await api('/api/v1/sites', { authorization: '', cookies: true, sessionRef: socialSess.ref });
+      socialProvider = socialSess.provider;
+      socialRef = socialSess.ref;
+      enterSettings(entries, false);
+    } catch {}
   }
 }
 

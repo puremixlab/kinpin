@@ -26,6 +26,7 @@ type hostingHandler struct {
 	gateway        http.Handler
 	walletProofs   *walletProofs
 	social         *socialAuth
+	adminAuth      *adminAuth
 	brand          *brandState
 }
 
@@ -57,6 +58,8 @@ type gatewayView struct {
 
 type siteAccess struct {
 	admin     bool
+	adminRef  string
+	adminUser string
 	slug      string
 	wallet    string
 	social    socialAccount
@@ -85,6 +88,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 		admin: http.NewServeMux(), gateway: newGatewayProxy(cfg, transport),
 		walletProofs: newWalletProofs(),
 		social:       newSocialAuth(cfg),
+		adminAuth:    newAdminAuth(cfg),
 		brand:        brand,
 	}
 	s.admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -104,6 +108,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.registerBrand()
 	s.registerComments()
 	s.registerSocial()
+	s.registerAdminAuth()
 	return s
 }
 
@@ -128,13 +133,21 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusUnauthorized, "valid access token required")
 				return
 			}
-			if access.socialRef != "" {
+			if access.adminRef != "" || access.socialRef != "" {
 				write := r.Method != http.MethodGet && r.Method != http.MethodHead
 				if write && r.Header.Get("Origin") != s.cfg.baseURL.String() {
 					writeError(w, http.StatusForbidden, "signed-in changes must use the Kinpin origin")
 					return
 				}
-				if ref := r.Header.Get("X-Kinpin-Session"); (write || ref != "") && ref != access.socialRef {
+				ref := r.Header.Get("X-Kinpin-Session")
+				switch {
+				case ref != "" && access.adminRef != "" && ref == access.adminRef:
+				case ref != "" && access.socialRef != "" && ref == access.socialRef:
+					access.admin = false
+					access.adminRef = ""
+					access.adminUser = ""
+				case !write && ref == "":
+				default:
 					writeError(w, http.StatusUnauthorized, "social session has changed")
 					return
 				}
@@ -167,8 +180,15 @@ func (s *hostingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *hostingHandler) authorize(r *http.Request) siteAccess {
 	authorization := r.Header.Get("Authorization")
 	if authorization == "" {
-		session := s.currentSocialSession(r)
-		return siteAccess{social: session.account, socialRef: session.ref}
+		adminSess := s.currentAdminSession(r)
+		socialSess := s.currentSocialSession(r)
+		return siteAccess{
+			admin:     adminSess.ref != "",
+			adminRef:  adminSess.ref,
+			adminUser: adminSess.username,
+			social:    socialSess.account,
+			socialRef: socialSess.ref,
+		}
 	}
 	scheme, token, _ := strings.Cut(authorization, " ")
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {

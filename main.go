@@ -22,7 +22,10 @@ type config struct {
 	publicHostSuffix string
 	ensGatewayDomain string
 	token            string
+	adminUsername    string
+	adminPassword    string
 	stateFile        string
+	socialFile       string
 	rpcURL           *url.URL
 	gatewayURL       *url.URL
 	gatewayHost      string
@@ -101,11 +104,17 @@ func run(cfg config) error {
 
 func readConfig() (config, error) {
 	cfg := config{
-		listen:      getenv("KINPAGE_HOSTING_LISTEN", "127.0.0.1:8790"),
-		stateFile:   getenv("KINPAGE_HOSTING_STATE_FILE", "data/sites.json"),
-		token:       os.Getenv("KINPAGE_HOSTING_TOKEN"),
-		gatewayHost: getenv("KINPAGE_HOSTING_KUBO_GATEWAY_HOST", "kinpage-sites.internal"),
+		listen:        getenv("KINPAGE_HOSTING_LISTEN", "127.0.0.1:8790"),
+		stateFile:     getenv("KINPAGE_HOSTING_STATE_FILE", "data/sites.json"),
+		token:         os.Getenv("KINPAGE_HOSTING_TOKEN"),
+		adminUsername: strings.TrimSpace(getenv("KINPIN_ADMIN_USERNAME", "admin")),
+		adminPassword: os.Getenv("KINPIN_ADMIN_PASSWORD"),
+		gatewayHost:   getenv("KINPAGE_HOSTING_KUBO_GATEWAY_HOST", "kinpage-sites.internal"),
 	}
+	if cfg.adminUsername == "" || len(cfg.adminUsername) > 64 {
+		return config{}, errors.New("KINPIN_ADMIN_USERNAME must be 1 to 64 characters")
+	}
+	cfg.socialFile = filepath.Join(filepath.Dir(cfg.stateFile), "social.json")
 	if len(cfg.token) < 32 || strings.IndexAny(cfg.token, " \t\r\n") >= 0 {
 		return config{}, errors.New("KINPAGE_HOSTING_TOKEN must have at least 32 characters and no whitespace")
 	}

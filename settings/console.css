@@ -181,38 +181,13 @@
 .login-heading h1 { font-size: clamp(2rem, 3.6vw, 2.75rem); line-height: 1.15; letter-spacing: -.045em; }
 .login-heading p { margin-top: .65rem; }
 
-.login-methods {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .28rem;
-  margin-block: 1.7rem 1.15rem;
-  padding: .28rem;
-  border: 1px solid var(--line);
-  border-radius: .78rem;
-  background: #080c16;
+.login-method { margin-top: 1.45rem; }
+.admin-login-field + .admin-login-field { margin-top: .95rem; }
+.admin-login-field input[type="text"] {
+  min-height: 2.94rem;
+  border-radius: .68rem;
+  padding-inline: .8rem;
 }
-.login-methods button {
-  min-height: 2.65rem;
-  padding: .38rem .65rem;
-  border: 1px solid transparent;
-  border-radius: .52rem;
-  background: transparent;
-  color: var(--muted);
-  box-shadow: none;
-}
-.login-methods button:not(:disabled):hover {
-  background: rgba(148, 163, 184, 0.08);
-  border-color: transparent;
-  color: var(--ink);
-  box-shadow: none;
-}
-.login-methods button[aria-pressed="true"] {
-  border-color: var(--line-strong);
-  background: var(--surface-elevated);
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-.login-methods[hidden] ~ .login-method { margin-top: 1.35rem; }
 .login-method .hint { font-size: .86rem; line-height: 1.6; }
 .login-submit {
   width: 100%;
@@ -238,16 +213,22 @@
   border-color: var(--brand);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
 }
-.login-secret input {
+.login-secret > input[type] {
   min-height: 2.94rem;
   margin: 0;
   padding-inline: .8rem;
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   font-family: var(--mono);
 }
-.login-secret input:focus { box-shadow: none; }
+.login-secret > input[type]:focus,
+.login-secret > input[type]:focus-visible {
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
 .login-secret button {
   position: relative;
   padding: .45rem .82rem;
@@ -259,7 +240,7 @@
   font-size: .81rem;
   box-shadow: none;
 }
-.login-secret input:focus-visible, .login-secret button:focus-visible { outline-offset: -.22rem; }
+.login-secret button:focus-visible { outline-offset: -.22rem; }
 .login-secret button:not(:disabled):hover {
   background: var(--accent-wash);
   border-color: var(--line);
@@ -418,8 +399,40 @@
   background: #080c16;
 }
 
+.social-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .35rem 0 0;
+  border: 0;
+}
+.social-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: .5rem;
+}
+.social-provider-block {
+  min-width: 0;
+  padding: .95rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: .78rem;
+  background: rgba(8, 12, 22, 0.45);
+}
+.social-provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+.social-provider-head h3 { font-size: 1rem; margin: 0; }
+.social-provider-head .status[data-configured="true"] {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.32);
+  background: rgba(16, 185, 129, 0.12);
+}
+
 @media (max-width: 43rem) {
-  .admin-grid, .brand-fields { grid-template-columns: minmax(0, 1fr); }
+  .admin-grid, .brand-fields, .social-provider-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .access-grid {
@@ -454,7 +467,8 @@ input[type=password], input[type=text], input[type=search], textarea, select {
 }
 input[type=password], input[type=text], .field textarea { margin-block: .34rem .24rem; }
 input.secret { background: #0a1020; font-family: var(--mono); font-size: .86rem; }
-input:focus, textarea:focus, select:focus {
+input:focus, textarea:focus, select:focus,
+input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-color: var(--brand);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
   outline: none;
@@ -823,29 +837,30 @@ select option { background: #0d121f; color: var(--ink); }
   border-color: var(--line-strong);
   border-radius: .68rem;
 }
-:root[data-theme="light"] .login-methods {
+:root[data-theme="light"] .social-provider-block {
   background: var(--soft);
 }
-:root[data-theme="light"] .login-methods button {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
-  box-shadow: none;
-}
-:root[data-theme="light"] .login-methods button:not(:disabled):hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  border-color: transparent;
-  color: var(--ink);
-  box-shadow: none;
-}
-:root[data-theme="light"] .login-methods button[aria-pressed="true"] {
-  background: var(--surface-elevated);
-  border-color: var(--line-strong);
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(16, 17, 20, 0.08);
+:root[data-theme="light"] .social-provider-head .status[data-configured="true"] {
+  color: #0f766e;
+  border-color: #b8ded6;
+  background: #eaf7f3;
 }
 :root[data-theme="light"] .login-secret {
   background: var(--surface-elevated);
+}
+:root[data-theme="light"] .login-secret:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+:root[data-theme="light"] .login-secret > input[type],
+:root[data-theme="light"] .login-secret > input[type]:focus,
+:root[data-theme="light"] .login-secret > input[type]:focus-visible {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
 :root[data-theme="light"] .login-secret button {
   background: var(--soft);
@@ -889,9 +904,13 @@ select option { background: #0d121f; color: var(--ink); }
 }
 :root[data-theme="light"] input:focus,
 :root[data-theme="light"] textarea:focus,
-:root[data-theme="light"] select:focus {
+:root[data-theme="light"] select:focus,
+:root[data-theme="light"] input:focus-visible,
+:root[data-theme="light"] textarea:focus-visible,
+:root[data-theme="light"] select:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
 }
 :root[data-theme="light"] input.secret,
 :root[data-theme="light"] .brand-color-field [type=color] {

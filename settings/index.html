@@ -59,11 +59,6 @@
             <p class="intro" id="login-intro">管理已固定站点与历史快照。</p>
           </header>
 
-          <div class="login-methods" id="login-methods" role="group" aria-label="登录方式">
-            <button type="button" data-login-method="wallet" aria-pressed="true" aria-controls="wallet-login">钱包登录</button>
-            <button type="button" data-login-method="token" aria-pressed="false" aria-controls="sign-in">访问令牌</button>
-          </div>
-
           <div class="login-method" id="wallet-login">
             <p class="hint" id="wallet-help">链下签名登录，无需支付 Gas。</p>
             <button class="login-submit" type="button" id="wallet-sign-in" aria-describedby="wallet-help">
@@ -72,17 +67,23 @@
             <p id="wallet-message" class="message" role="status"></p>
           </div>
 
-          <form class="login-method" id="sign-in" autocomplete="off" hidden>
-            <label for="key" id="key-label">访问令牌</label>
-            <div class="login-secret">
-              <input id="key" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="key-help">
-              <button id="reveal-key" type="button" aria-controls="key">显示令牌</button>
+          <form class="login-method" id="admin-login-form" autocomplete="on" hidden>
+            <div class="admin-login-field">
+              <label for="admin-username">管理员账号</label>
+              <input id="admin-username" name="username" type="text" required autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="admin">
             </div>
-            <p class="hint" id="key-help">输入站点令牌或管理员令牌。</p>
-            <button class="login-submit" type="submit" id="token-sign-in">
-              <span>进入工作台</span>
+            <div class="admin-login-field">
+              <label for="admin-password">管理员密码</label>
+              <div class="login-secret">
+                <input id="admin-password" name="password" type="password" required autocomplete="current-password" spellcheck="false" autocapitalize="none">
+                <button id="reveal-admin-password" type="button" aria-controls="admin-password">显示密码</button>
+              </div>
+            </div>
+            <p class="hint" id="admin-login-help">使用服务端配置的管理员账号登录。</p>
+            <button class="login-submit" type="submit" id="admin-sign-in">
+              <span>登录管理后台</span>
             </button>
-            <p id="login-message" class="message" role="status"></p>
+            <p id="admin-login-message" class="message" role="status"></p>
           </form>
 
           <section class="login-social" id="login-social" aria-labelledby="social-login-label" hidden>
@@ -265,7 +266,7 @@
 
         <section class="card" id="admin-required" aria-label="管理员权限" hidden>
           <h2>需要管理员权限</h2>
-          <p class="hint">退出当前账号后，使用管理员令牌登录。</p>
+          <p class="hint">退出当前账号后，使用管理员账号登录。</p>
           <a href="/console" data-console-link>返回工作台</a>
         </section>
 
@@ -342,6 +343,71 @@
             </form>
             <button class="secondary" id="brand-load-retry" type="button" hidden>重试加载</button>
             <p class="message" id="brand-load-message" role="status"></p>
+          </section>
+
+          <section class="card" id="social-settings-card" aria-labelledby="social-settings-title">
+            <div class="list-heading">
+              <h2 id="social-settings-title">社交登录设置</h2>
+            </div>
+            <p class="hint">配置 Google 与 GitHub OAuth 凭据，保存后立即生效。</p>
+            <form id="social-settings-form" autocomplete="off">
+              <fieldset class="social-fields" disabled>
+                <legend class="sr-only">社交登录 OAuth 配置</legend>
+                <div class="social-provider-grid">
+                  <div class="social-provider-block" data-social-config="google">
+                    <div class="social-provider-head">
+                      <h3>Google</h3>
+                      <span class="status" id="social-google-status">未配置</span>
+                    </div>
+                    <div class="field">
+                      <label for="social-google-id">Client ID</label>
+                      <input id="social-google-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="xxx.apps.googleusercontent.com">
+                    </div>
+                    <div class="field">
+                      <label for="social-google-secret">Client Secret</label>
+                      <input id="social-google-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret">
+                    </div>
+                    <div class="field">
+                      <label for="social-google-callback">回调地址</label>
+                      <div class="secret-row">
+                        <input id="social-google-callback" class="secret" type="text" readonly spellcheck="false">
+                        <button type="button" class="secondary" data-copy-callback="google">复制</button>
+                      </div>
+                    </div>
+                    <label class="check" id="social-google-clear-label" hidden><input id="social-google-clear" type="checkbox">清除 Google 登录配置</label>
+                  </div>
+
+                  <div class="social-provider-block" data-social-config="github">
+                    <div class="social-provider-head">
+                      <h3>GitHub</h3>
+                      <span class="status" id="social-github-status">未配置</span>
+                    </div>
+                    <div class="field">
+                      <label for="social-github-id">Client ID</label>
+                      <input id="social-github-id" type="text" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="Ov23li...">
+                    </div>
+                    <div class="field">
+                      <label for="social-github-secret">Client Secret</label>
+                      <input id="social-github-secret" type="password" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="输入 Client Secret">
+                    </div>
+                    <div class="field">
+                      <label for="social-github-callback">回调地址</label>
+                      <div class="secret-row">
+                        <input id="social-github-callback" class="secret" type="text" readonly spellcheck="false">
+                        <button type="button" class="secondary" data-copy-callback="github">复制</button>
+                      </div>
+                    </div>
+                    <label class="check" id="social-github-clear-label" hidden><input id="social-github-clear" type="checkbox">清除 GitHub 登录配置</label>
+                  </div>
+                </div>
+                <div class="actions">
+                  <button type="submit">保存社交登录设置</button>
+                  <p class="message" id="social-save-message" role="status"></p>
+                </div>
+              </fieldset>
+            </form>
+            <button class="secondary" id="social-load-retry" type="button" hidden>重试加载</button>
+            <p class="message" id="social-load-message" role="status"></p>
           </section>
         </section>
       </section>

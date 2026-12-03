@@ -59,8 +59,43 @@ type socialSessionView struct {
 	Ref      string `json:"ref"`
 }
 
+type socialProviderRecord struct {
+	ClientID     string `json:"clientId,omitempty"`
+	ClientSecret string `json:"clientSecret,omitempty"`
+	Disabled     bool   `json:"disabled,omitempty"`
+}
+
+type socialSettingsFile struct {
+	Providers map[string]socialProviderRecord `json:"providers"`
+}
+
+type socialProviderConfigView struct {
+	ClientID    string `json:"clientId"`
+	HasSecret   bool   `json:"hasSecret"`
+	Configured  bool   `json:"configured"`
+	CallbackURL string `json:"callbackUrl"`
+}
+
+type socialSettingsView struct {
+	Providers map[string]socialProviderConfigView `json:"providers"`
+}
+
+type socialProviderUpdate struct {
+	ClientID     string `json:"clientId"`
+	ClientSecret string `json:"clientSecret"`
+	Clear        bool   `json:"clear"`
+}
+
+type socialSettingsUpdate struct {
+	Providers map[string]socialProviderUpdate `json:"providers"`
+}
+
 type socialAuth struct {
+	baseURL        *url.URL
+	file           string
 	client         *http.Client
+	creds          map[string]oauthCredentials
+	overrides      map[string]socialProviderRecord
 	providers      map[string]oauth2.Config
 	googleVerifier *oidc.IDTokenVerifier
 	mu             sync.Mutex
@@ -90,21 +125,63 @@ func readSocialConfig(origin *url.URL) (map[string]oauthCredentials, error) {
 
 func newSocialAuth(cfg config) *socialAuth {
 	a := &socialAuth{
+		baseURL: cfg.baseURL,
+		file:    cfg.socialFile,
 		client: &http.Client{
 			Timeout: 8 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
 		},
-		providers: make(map[string]oauth2.Config, len(cfg.socialProviders)),
+		creds:     make(map[string]oauthCredentials, len(socialProviderNames)),
+		overrides: make(map[string]socialProviderRecord),
+		providers: make(map[string]oauth2.Config, len(socialProviderNames)),
 		flows:     make(map[string]socialFlow),
 		sessions:  make(map[string]socialSession),
 	}
 	for name, credentials := range cfg.socialProviders {
-		redirect := *cfg.baseURL
-		redirect.Path = "/auth/social/" + name + "/callback"
+		a.creds[name] = credentials
+	}
+	if a.file != "" {
+		if data, err := os.ReadFile(a.file); err == nil {
+			var persisted socialSettingsFile
+			if json.Unmarshal(data, &persisted) == nil {
+				for _, name := range socialProviderNames {
+					rec, ok := persisted.Providers[name]
+					if !ok {
+						continue
+					}
+					a.overrides[name] = rec
+					if rec.Disabled || rec.ClientID == "" || rec.ClientSecret == "" {
+						delete(a.creds, name)
+					} else {
+						a.creds[name] = oauthCredentials{id: rec.ClientID, secret: rec.ClientSecret}
+					}
+				}
+			}
+		}
+	}
+	a.rebuildProvidersLocked()
+	return a
+}
+
+func (a *socialAuth) callbackURL(name string) string {
+	path := "/auth/social/" + name + "/callback"
+	if a.baseURL == nil {
+		return path
+	}
+	redirect := *a.baseURL
+	redirect.Path = path
+	redirect.RawQuery = ""
+	return redirect.String()
+}
+
+func (a *socialAuth) rebuildProvidersLocked() {
+	a.providers = make(map[string]oauth2.Config, len(a.creds))
+	a.googleVerifier = nil
+	for name, credentials := range a.creds {
 		provider := oauth2.Config{
-			ClientID: credentials.id, ClientSecret: credentials.secret, RedirectURL: redirect.String(),
+			ClientID: credentials.id, ClientSecret: credentials.secret, RedirectURL: a.callbackURL(name),
 		}
 		switch name {
 		case "google":
@@ -127,7 +204,55 @@ func newSocialAuth(cfg config) *socialAuth {
 		}
 		a.providers[name] = provider
 	}
-	return a
+}
+
+func (a *socialAuth) providerConfig(name string) (oauth2.Config, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	provider, ok := a.providers[name]
+	return provider, ok
+}
+
+func (a *socialAuth) providerForExchange(name string) (oauth2.Config, *oidc.IDTokenVerifier, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	provider, ok := a.providers[name]
+	return provider, a.googleVerifier, ok
+}
+
+func (a *socialAuth) enabledProviderNames() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	providers := make([]string, 0, len(socialProviderNames))
+	for _, name := range socialProviderNames {
+		if _, ok := a.providers[name]; ok {
+			providers = append(providers, name)
+		}
+	}
+	return providers
+}
+
+func (a *socialAuth) settingsViewLocked() socialSettingsView {
+	views := make(map[string]socialProviderConfigView, len(socialProviderNames))
+	for _, name := range socialProviderNames {
+		cred := a.creds[name]
+		views[name] = socialProviderConfigView{
+			ClientID:    cred.id,
+			HasSecret:   cred.secret != "",
+			Configured:  cred.id != "" && cred.secret != "",
+			CallbackURL: a.callbackURL(name),
+		}
+	}
+	return socialSettingsView{Providers: views}
+}
+
+func validSocialCredential(value string) bool {
+	if len(value) == 0 || len(value) > 512 {
+		return false
+	}
+	return !strings.ContainsFunc(value, func(r rune) bool {
+		return r <= 0x20 || r == 0x7f
+	})
 }
 
 func (s *hostingHandler) registerSocial() {
@@ -137,6 +262,8 @@ func (s *hostingHandler) registerSocial() {
 	s.admin.HandleFunc("POST /api/v1/auth/logout", s.socialLogout)
 	s.admin.HandleFunc("POST /api/v1/sites/claim", s.claimSocialSite)
 	s.admin.HandleFunc("DELETE /api/v1/sites/{slug}/social/{provider}", s.disconnectSiteSocial)
+	s.admin.HandleFunc("GET /api/v1/admin/social", s.getSocialSettings)
+	s.admin.HandleFunc("PUT /api/v1/admin/social", s.updateSocialSettings)
 }
 
 func safeSocialReturn(value string) string {
@@ -192,7 +319,7 @@ func (s *hostingHandler) setSocialCookie(w http.ResponseWriter, kind, value stri
 func (s *hostingHandler) startSocialLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	name := r.PathValue("provider")
-	provider, ok := s.social.providers[name]
+	provider, ok := s.social.providerConfig(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "social sign-in is not configured for this provider")
 		return
@@ -283,7 +410,10 @@ func (s *hostingHandler) finishSocialLogin(w http.ResponseWriter, r *http.Reques
 }
 
 func (a *socialAuth) exchange(ctx context.Context, flow socialFlow, code string) (socialAccount, error) {
-	provider := a.providers[flow.provider]
+	provider, googleVerifier, ok := a.providerForExchange(flow.provider)
+	if !ok {
+		return socialAccount{}, errors.New("social sign-in is no longer configured for this provider")
+	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, a.client)
 	token, err := provider.Exchange(ctx, code, oauth2.VerifierOption(flow.verifier))
 	if err != nil {
@@ -295,7 +425,10 @@ func (a *socialAuth) exchange(ctx context.Context, flow socialFlow, code string)
 		if !ok || len(raw) > 16384 {
 			return socialAccount{}, errors.New("missing Google ID token")
 		}
-		proof, err := a.googleVerifier.Verify(ctx, raw)
+		if googleVerifier == nil {
+			return socialAccount{}, errors.New("missing Google ID token verifier")
+		}
+		proof, err := googleVerifier.Verify(ctx, raw)
 		if err != nil || subtle.ConstantTimeCompare([]byte(proof.Nonce), []byte(flow.nonce)) != 1 {
 			return socialAccount{}, errors.New("invalid Google ID token or nonce")
 		}
@@ -368,20 +501,26 @@ func (s *hostingHandler) currentSocialSession(r *http.Request) socialSession {
 }
 
 func (s *hostingHandler) socialOptions(w http.ResponseWriter, r *http.Request) {
-	providers := make([]string, 0, len(socialProviderNames))
-	for _, name := range socialProviderNames {
-		if _, ok := s.social.providers[name]; ok {
-			providers = append(providers, name)
-		}
-	}
+	providers := s.social.enabledProviderNames()
 	var session *socialSessionView
 	if current := s.currentSocialSession(r); current.ref != "" {
 		session = &socialSessionView{Provider: current.account.provider, Ref: current.ref}
 	}
+	var adminSess *adminSessionView
+	if currentAdmin := s.currentAdminSession(r); currentAdmin.ref != "" {
+		adminSess = &adminSessionView{Username: currentAdmin.username, Ref: currentAdmin.ref}
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Providers []string           `json:"providers"`
-		Session   *socialSessionView `json:"session,omitempty"`
-	}{providers, session})
+		Providers       []string           `json:"providers"`
+		Session         *socialSessionView `json:"session,omitempty"`
+		AdminConfigured bool               `json:"adminConfigured"`
+		AdminSession    *adminSessionView  `json:"adminSession,omitempty"`
+	}{
+		Providers:       providers,
+		Session:         session,
+		AdminConfigured: s.adminAuth != nil && s.adminAuth.configured,
+		AdminSession:    adminSess,
+	})
 }
 
 func (s *hostingHandler) socialLogout(w http.ResponseWriter, r *http.Request) {
@@ -397,12 +536,109 @@ func (s *hostingHandler) socialLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "social session has changed")
 		return
 	}
+	if !s.clearAdminSession(w, r) {
+		a.mu.Unlock()
+		writeError(w, http.StatusUnauthorized, "admin session has changed")
+		return
+	}
 	delete(a.sessions, key)
 	delete(a.flows, s.readSocialCookie(r, "oauth-flow"))
 	a.mu.Unlock()
 	s.setSocialCookie(w, "social-session", "", 0)
 	s.setSocialCookie(w, "oauth-flow", "", 0)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *hostingHandler) getSocialSettings(w http.ResponseWriter, r *http.Request) {
+	if !accessForRequest(r).admin {
+		writeError(w, http.StatusForbidden, "administrator access required")
+		return
+	}
+	a := s.social
+	a.mu.Lock()
+	view := a.settingsViewLocked()
+	a.mu.Unlock()
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *hostingHandler) updateSocialSettings(w http.ResponseWriter, r *http.Request) {
+	if !accessForRequest(r).admin {
+		writeError(w, http.StatusForbidden, "administrator access required")
+		return
+	}
+	var input socialSettingsUpdate
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&input) != nil || input.Providers == nil || decoder.Decode(new(any)) != io.EOF {
+		writeError(w, http.StatusBadRequest, "无效的社交登录配置请求")
+		return
+	}
+	for name := range input.Providers {
+		if name != "google" && name != "github" {
+			writeErrorCode(w, http.StatusBadRequest, "unknown_social_provider", "不支持的社交登录提供方")
+			return
+		}
+	}
+
+	a := s.social
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	nextCreds := make(map[string]oauthCredentials, len(a.creds))
+	for k, v := range a.creds {
+		nextCreds[k] = v
+	}
+	nextOverrides := make(map[string]socialProviderRecord, len(a.overrides))
+	for k, v := range a.overrides {
+		nextOverrides[k] = v
+	}
+
+	for _, name := range socialProviderNames {
+		upd, ok := input.Providers[name]
+		if !ok {
+			continue
+		}
+		if upd.Clear {
+			delete(nextCreds, name)
+			nextOverrides[name] = socialProviderRecord{Disabled: true}
+			continue
+		}
+		id := strings.TrimSpace(upd.ClientID)
+		secret := strings.TrimSpace(upd.ClientSecret)
+		if id == "" && secret == "" {
+			delete(nextCreds, name)
+			nextOverrides[name] = socialProviderRecord{Disabled: true}
+			continue
+		}
+		if secret == "" {
+			secret = nextCreds[name].secret
+		}
+		if id == "" || secret == "" {
+			writeErrorCode(w, http.StatusBadRequest, "invalid_social_config", "请同时填写 Client ID 与 Client Secret")
+			return
+		}
+		if !validSocialCredential(id) || !validSocialCredential(secret) {
+			writeErrorCode(w, http.StatusBadRequest, "invalid_social_config", "Client ID 或 Client Secret 格式无效")
+			return
+		}
+		if a.baseURL != nil && a.baseURL.Scheme != "https" && a.baseURL.Hostname() != "localhost" && a.baseURL.Hostname() != "127.0.0.1" {
+			writeErrorCode(w, http.StatusBadRequest, "invalid_social_origin", "社交登录仅支持 HTTPS 或 localhost/127.0.0.1 访问地址")
+			return
+		}
+		nextCreds[name] = oauthCredentials{id: id, secret: secret}
+		nextOverrides[name] = socialProviderRecord{ClientID: id, ClientSecret: secret}
+	}
+
+	if a.file != "" {
+		if err := writeStateFile(a.file, socialSettingsFile{Providers: nextOverrides}); err != nil {
+			writeError(w, http.StatusInternalServerError, "无法保存社交登录配置")
+			return
+		}
+	}
+	a.creds = nextCreds
+	a.overrides = nextOverrides
+	a.rebuildProvidersLocked()
+	writeJSON(w, http.StatusOK, a.settingsViewLocked())
 }
 
 func (s *hostingHandler) claimSocialSite(w http.ResponseWriter, r *http.Request) {

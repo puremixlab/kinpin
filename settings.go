@@ -15,27 +15,28 @@ import (
 )
 
 //go:embed settings/home.css settings/home.js settings/assets
-//go:embed settings/home.html settings/index.html settings/brand.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js settings/brand.js
+//go:embed settings/home.html settings/index.html settings/brand.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js settings/brand.js settings/social-admin.js
 var settingsAssets embed.FS
 
 var managementAssets = map[string]struct{ file, mediaType string }{
-	"/":               {"home.html", "text/html"},
-	"/sites":          {"home.html", "text/html"},
-	"/sites/":         {"home.html", "text/html"},
-	"/activate":       {"index.html", "text/html"},
-	"/admin":          {"index.html", "text/html"},
-	"/console":        {"index.html", "text/html"},
-	"/console/sites":  {"index.html", "text/html"},
-	"/console/access": {"index.html", "text/html"},
-	"/settings":       {"index.html", "text/html"},
-	"/home.css":       {"home.css", "text/css"},
-	"/home.js":        {"home.js", "text/javascript"},
-	"/settings.css":   {"settings.css", "text/css"},
-	"/console.css":    {"console.css", "text/css"},
-	"/settings.js":    {"settings.js", "text/javascript"},
-	"/console.js":     {"console.js", "text/javascript"},
-	"/site.js":        {"site.js", "text/javascript"},
-	"/brand.js":       {"brand.js", "text/javascript"},
+	"/":                {"home.html", "text/html"},
+	"/sites":           {"home.html", "text/html"},
+	"/sites/":          {"home.html", "text/html"},
+	"/activate":        {"index.html", "text/html"},
+	"/admin":           {"index.html", "text/html"},
+	"/console":         {"index.html", "text/html"},
+	"/console/sites":   {"index.html", "text/html"},
+	"/console/access":  {"index.html", "text/html"},
+	"/settings":        {"index.html", "text/html"},
+	"/home.css":        {"home.css", "text/css"},
+	"/home.js":         {"home.js", "text/javascript"},
+	"/settings.css":    {"settings.css", "text/css"},
+	"/console.css":     {"console.css", "text/css"},
+	"/settings.js":     {"settings.js", "text/javascript"},
+	"/console.js":      {"console.js", "text/javascript"},
+	"/site.js":         {"site.js", "text/javascript"},
+	"/brand.js":        {"brand.js", "text/javascript"},
+	"/social-admin.js": {"social-admin.js", "text/javascript"},
 }
 
 var publicMediaTypes = map[string]string{
@@ -51,7 +52,7 @@ func publicAdminPath(path string) bool {
 	switch path {
 	case "/healthz", "/api/v1/sites/wallet/challenge", "/api/v1/sites/wallet/verify":
 		return true
-	case "/api/v1/auth/session", "/api/v1/auth/logout":
+	case "/api/v1/auth/session", "/api/v1/auth/logout", "/api/v1/admin/login":
 		return true
 	case "/brand.css", "/brand/logo", "/brand/favicon":
 		return true
