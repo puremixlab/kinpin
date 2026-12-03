@@ -365,6 +365,9 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 		entry, created, err = s.store.redeem(input.Slug, source, access, activationID, s.protectSiteToken(input.Slug, hash, *input.Token))
 	}
 	switch {
+	case errors.Is(err, errSlugReserved):
+		writeErrorCode(w, http.StatusBadRequest, "slug_reserved", err.Error())
+		return
 	case errors.Is(err, errSlugTaken):
 		writeErrorCode(w, http.StatusConflict, "slug_taken", "slug is already registered")
 		return

@@ -17,6 +17,7 @@ import (
 
 var (
 	errSlugTaken          = errors.New("slug is already registered to a different source")
+	errSlugReserved       = errors.New("slug is reserved by Kinpin")
 	errSiteMissing        = errors.New("site not found")
 	errGatewayUsed        = errors.New("public gateway is already enabled for this ENS name")
 	errGatewayUnavailable = errors.New("public gateway is unavailable for this source")
@@ -83,6 +84,9 @@ func (s *siteStore) add(slug, source string) (site, bool, error) {
 		}
 		return copySite(current), false, nil
 	}
+	if reservedSiteSlug(slug) {
+		return site{}, false, errSlugReserved
+	}
 	entry := site{Slug: slug, Source: source, SourceRevision: rand.Text(), Snapshots: []snapshot{}}
 	return entry, true, s.saveLocked(entry)
 }
@@ -114,6 +118,9 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID 
 	}
 	if _, exists := s.sites[slug]; exists {
 		return site{}, false, errSlugTaken
+	}
+	if reservedSiteSlug(slug) {
+		return site{}, false, errSlugReserved
 	}
 	if s.slugForTokenLocked(token.hash) != "" {
 		return site{}, false, errTokenUsed

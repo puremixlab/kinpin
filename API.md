@@ -87,6 +87,8 @@ Content-Type: application/json
 
 管理员登记请求体为单个 JSON 对象，最多 4 KiB，字段为 `slug` 和 `source`。服务端会把 ENS 名称转成小写，并把原生 IPNS 名称统一成规范编码。
 
+新站点使用系统保留标识时返回 `400 Bad Request` 和错误码 `slug_reserved`。保留标识包括 `access`、`activate`、`activation-codes`、`admin`、`api`、`assets`、`auth`、`brand`、`claim`、`comments`、`console`、`dns`、`healthz`、`ipfs`、`ipns`、`pin`、`settings`、`sites`、`telegram`、`wallet`。使用开通码登记时可换一个标识后继续使用原码。
+
 - 首次登记返回 `201 Created`，带有 `Location: /api/v1/sites/example`，同时排队检查首个快照。
 - 同一 `slug` 和同一规范化 `source` 重复提交返回 `200 OK`，包含现有记录。遇到网络超时，可以用相同参数重试。
 - 同一 `slug` 已绑定另一个来源时返回 `409 Conflict`。请选择其他 `slug`，或使用原先登记的来源。

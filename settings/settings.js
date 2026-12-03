@@ -762,6 +762,7 @@ activate.addEventListener('submit', async event => {
       invalid_slug: '请按提示填写站点标识。',
       invalid_source: '请填写有效的 ENS 名称或原生 IPNS 名称。',
       invalid_activation: '开通码无效或已过期，请核对你收到的开通码。',
+      slug_reserved: '这个站点标识是系统保留词，请换一个再登记。',
       slug_taken: '这个站点标识已被使用，请换一个再登记。',
       activation_used: '这个开通码已使用。可以用登记时的账号进入站点设置。',
       token_taken: '生成的令牌发生冲突，请再次登记。',

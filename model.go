@@ -70,6 +70,18 @@ func validSlug(slug string) bool {
 	return len(slug) <= maxSlugLength && labelPattern.MatchString(slug) && !strings.Contains(slug, "--")
 }
 
+// Keep Kinpin route and gateway names available when registering new sites.
+func reservedSiteSlug(slug string) bool {
+	switch slug {
+	case "access", "activate", "activation-codes", "admin", "api", "assets", "auth", "brand",
+		"claim", "comments", "console", "dns", "healthz", "ipfs", "ipns", "pin",
+		"settings", "sites", "telegram", "wallet":
+		return true
+	default:
+		return false
+	}
+}
+
 func (cfg config) ensGatewayHost(source string) string {
 	label, ok := strings.CutSuffix(source, ".eth")
 	if cfg.ensGatewayDomain == "" || !ok || !labelPattern.MatchString(label) || label == "dns" {

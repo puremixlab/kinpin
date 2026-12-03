@@ -51,7 +51,21 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	}
 	adminAuth := "Bearer " + admin
 	customerAuth := "Bearer " + key
+	checkReserved := func(auth, body string) {
+		t.Helper()
+		response := do(http.MethodPost, api, auth, body, http.StatusBadRequest)
+		var failure struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &failure); err != nil || failure.Code != "slug_reserved" {
+			t.Fatalf("expected slug_reserved, got %s", response.Body)
+		}
+	}
 	do(http.MethodGet, origin+"/activate", "", "", http.StatusOK)
+	for _, slug := range []string{"comments", "activation-codes", "claim", "wallet", "admin", "api", "console"} {
+		checkReserved(adminAuth, `{"slug":"`+slug+`","source":"example.eth"}`)
+	}
+	do(http.MethodPost, api, adminAuth, `{"slug":"comments-blog","source":"example.eth"}`, http.StatusCreated)
 	do(http.MethodPost, api, adminAuth, `{"slug":"existing","source":"existing.eth"}`, http.StatusCreated)
 	if role := do(http.MethodGet, api, adminAuth, "", http.StatusOK).Header().Get("X-Kinpin-Access"); role != "administrator" {
 		t.Fatalf("expected administrator role, got %q", role)
@@ -69,6 +83,7 @@ func TestCustomerActivationUsesOneCodeAndIssuesScopedAccess(t *testing.T) {
 	do(http.MethodGet, api, "Bearer "+invitation.Code, "", http.StatusUnauthorized)
 	do(http.MethodPost, api+"/activation-codes", walletAuth, "", http.StatusForbidden)
 	do(http.MethodPost, api, walletAuth, strings.Replace(registration, `"customer"`, `"existing"`, 1), http.StatusConflict)
+	checkReserved(walletAuth, strings.Replace(registration, `"customer"`, `"comments"`, 1))
 	created := do(http.MethodPost, api, walletAuth, registration, http.StatusCreated)
 	var view siteView
 	if err := json.Unmarshal(created.Body.Bytes(), &view); err != nil || view.Current != nil || view.Wallet != address ||

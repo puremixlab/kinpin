@@ -47,7 +47,10 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 				},
 			},
 		},
-		"second": {Slug: "second", Source: "other.eth", Snapshots: []snapshot{}},
+		"admin": {
+			Slug: "admin", Source: "other.eth", Wallet: "other-wallet", TokenHash: "other-token-hash",
+			ActivationID: "other-activation-id", Snapshots: []snapshot{},
+		},
 	}
 	raw, err := json.MarshalIndent(legacy, "", "  ")
 	if err != nil {
@@ -96,6 +99,14 @@ func TestSiteDatabaseImportsJSONOnlyOnceAndExportsCurrentState(t *testing.T) {
 	}
 	if _, ok := reopened.get("new"); !ok {
 		t.Fatal("site added after the import is missing")
+	}
+	old := legacy["admin"]
+	if entry, created, err := reopened.add(old.Slug, old.Source); err != nil || created || !reflect.DeepEqual(entry, old) {
+		t.Fatalf("administrator replay for an existing system slug failed: created=%v, err=%v", created, err)
+	}
+	if entry, created, err := reopened.redeem(old.Slug, old.Source, siteAccess{wallet: old.Wallet},
+		old.ActivationID, storedSiteToken{hash: old.TokenHash}); err != nil || created || !reflect.DeepEqual(entry, old) {
+		t.Fatalf("activation replay for an existing system slug failed: created=%v, err=%v", created, err)
 	}
 
 	exportFile := filepath.Join(dir, "rollback.json")
