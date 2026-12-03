@@ -36,7 +36,7 @@ Compose 会运行独立的 Kubo 节点。HTTP 服务监听本机 8790 端口，K
 
 ### 前端设计预览
 
-在项目目录运行下面的 PowerShell 命令。使用本终端的 `KINPAGE_HOSTING_TOKEN` 登录控制台，预览的站点状态保存在 `data/design-preview/sites.json`。[打开本地控制台](http://localhost:18879/console)
+在项目目录运行下面的 PowerShell 命令。使用本终端的 `KINPAGE_HOSTING_TOKEN` 登录控制台，预览的站点状态保存在 `data/design-preview/sites.sqlite`。[打开本地控制台](http://localhost:18879/console)
 
 ```powershell
 $env:KINPAGE_HOSTING_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
@@ -51,7 +51,7 @@ go run .
 
 ## 超级管理员与品牌
 
-从登录页选择「管理员登录」，使用部署时设置的 `KINPAGE_HOSTING_TOKEN` 进入 `/admin`。在「品牌设置」里可修改名称和主色，上传品牌标志和浏览器图标。保存后应用到首页、登录页和工作台，并保存在站点状态文件同目录的 `branding.json` 中。图片支持 PNG、WebP、JPEG、SVG 和 ICO，每个文件最多 2 MiB。名字和主色留空时沿用部署默认。
+从登录页选择「管理员登录」，使用部署时设置的 `KINPAGE_HOSTING_TOKEN` 进入 `/admin`。在「品牌设置」里可修改名称和主色，上传品牌标志和浏览器图标。保存后应用到首页、登录页和工作台，并保存在 `KINPAGE_HOSTING_STATE_FILE` 所在目录的 `branding.json` 中。图片支持 PNG、WebP、JPEG、SVG 和 ICO，每个文件最多 2 MiB。名字和主色留空时沿用部署默认。
 
 部署时也可以通过环境变量设置默认外观。在 Docker Compose 中，`KINPIN_BRAND_ASSETS_DIR` 指向宿主机图片目录，容器内从 `/brand` 读取这些文件。
 
@@ -158,10 +158,22 @@ docker compose logs --tail 50 hosting
 
 - 在 `.env` 把 `KINPAGE_HOSTING_BASE_URL` 改成对外 HTTPS 地址，例如 `https://hosting.example.com`。
 - 给该域名及其通配子域 `*.hosting.example.com` 配置 DNS 和 TLS。在服务器反向代理中把它们转发到 `127.0.0.1:8790`，保留访问者请求的 `Host`。
-- 服务使用单进程状态文件。为 `hosting-state` 和 `kubo-data` 两个 Compose 数据卷做备份，分别保存站点、客户令牌摘要、设置和固定内容。
+- 每份 SQLite 站点数据库由一个 Kinpin 进程使用。为 `hosting-state` 和 `kubo-data` 两个 Compose 数据卷做备份，分别保存业务状态和已固定的 IPFS 内容。
 - 当前会保留全部已通过核验的版本。遇到首页校验失败时，候选数据也可能已经固定在 Kubo 中。部署时预留磁盘空间。
 
-如果直接运行 Go 二进制，先准备独立的 Kubo 实例，并按 `configure-kubo.sh` 配置只读本地网关。程序默认连接 `http://127.0.0.1:5001` 和 `http://127.0.0.1:8080`，可用 `KINPAGE_HOSTING_KUBO_RPC`、`KINPAGE_HOSTING_KUBO_GATEWAY` 覆盖。状态文件默认是 `data/sites.json`，可以用 `KINPAGE_HOSTING_STATE_FILE` 指定。Docker Compose 会自动配置这些参数。
+如果直接运行 Go 二进制，先准备独立的 Kubo 实例，并按 `configure-kubo.sh` 配置只读本地网关。程序默认连接 `http://127.0.0.1:5001` 和 `http://127.0.0.1:8080`，可用 `KINPAGE_HOSTING_KUBO_RPC`、`KINPAGE_HOSTING_KUBO_GATEWAY` 覆盖。Docker Compose 会自动配置这些参数。
+
+### SQLite 站点状态
+
+站点、授权、快照、评论和 Telegram 投递任务存入 SQLite，每个站点使用一行，评论与投递任务在同一次写入中保存。默认数据库为 `data/sites.sqlite`，Compose 内为 `/state/sites.sqlite`。
+
+首次打开新数据库时，Kinpin 在一个事务中导入 `KINPAGE_HOSTING_STATE_FILE` 指向的旧 JSON，默认是 `data/sites.json`。导入后保留原文件，后续启动读取 SQLite。导入失败会在开始提供服务前报错，修复源文件后可以重启重试。直接运行程序时，可以用 `KINPIN_SQLITE_FILE` 指定数据库位置。品牌和社交登录配置保存在旧 JSON 所在目录的 `branding.json` 和 `social.json`。
+
+从旧版升级时，先停止旧 Kinpin 实例并备份 `hosting-state`，新版使用同一个数据卷。需要回退到旧版时，先停止 SQLite 版实例，将当前站点数据导出到同一目录下的新文件，然后将旧版的 `KINPAGE_HOSTING_STATE_FILE` 指向该文件。导出命令会保护已有文件。
+
+```powershell
+go run . export-sites ./data/sites.sqlite ./data/sites.rollback.json
+```
 
 ### ethna.me 部署
 
@@ -193,7 +205,7 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 
 文章页直接显示评论和留言表单。组件读取页面同目录的公开 article.json，用其中的文章 ID 和嵌入代码里的站点登记查询评论。因此路径网关、子域名网关和文章自定义路径可以共用同一串。已开启脚本或联网限制的网关需要允许加载 Kinpin 的脚本、样式和评论接口。
 
-新留言进入站点设置的「待审核」列表。站主批准后，浏览器下次加载评论列表即可看到留言。站点令牌用于管理页面，嵌入代码只包含公开的站点标识和服务地址。评论随站点状态文件保存，使用同一数据卷备份。面向公网的网站应使用固定的 Kinpin HTTPS 地址。
+新留言进入站点设置的「待审核」列表。站主批准后，浏览器下次加载评论列表即可看到留言。站点令牌用于管理页面，嵌入代码只包含公开的站点标识和服务地址。评论随站点数据库保存，使用同一数据卷备份。面向公网的网站应使用固定的 Kinpin HTTPS 地址。
 
 ### 在 Telegram 频道审核
 
@@ -204,7 +216,7 @@ curl -fsS -H 'Host: pin.ethna.me' http://127.0.0.1:8790/healthz
 3. 由频道管理员点击 Bot 发出的「确认绑定」，再刷新 Kinpin 设置。确认者自动加入站点审核名单。站点管理者可以按 Telegram 数字用户 ID 修改名单。
 4. 绑定后，Bot 会推送新收到的留言。审核人可以在频道点「通过」或「隐藏」。原帖显示最新审核状态，首次审核完成后移除按钮。站点设置可重试失败的通知。
 
-评论与通知任务随站点状态文件一起保存。Kinpin 重启后会恢复未完成的任务。发送超时可能在频道产生重复帖，已登记的原帖可以操作。
+评论与通知任务一起保存在站点数据库中。Kinpin 重启后会恢复未完成的任务。发送超时可能在频道产生重复帖，已登记的原帖可以操作。
 
 公开频道的读者可以看到 Bot 帖里的待审核留言。通过和隐藏仍决定留言是否出现在站点的文章页。
 
