@@ -4,10 +4,54 @@ export function siteHref(slug) {
   return '/console/sites?site=' + encodeURIComponent(slug);
 }
 
+const attentionOrder = { error: 0, degraded: 1, syncing: 2, pending: 3 };
+
+function alertDetail(site) {
+  if (site.lastError) return site.lastError;
+  if (site.status === 'degraded') return '同步未通过，仍由旧版快照提供访问';
+  if (site.status === 'syncing') return '正在核验发布内容与数据块';
+  if (site.status === 'error') return '首次固定未完成，请检查源节点状态';
+  return '等待首个完整快照核验';
+}
+
 export function renderOverview(entries) {
   document.getElementById('site-count').textContent = entries.length;
   document.getElementById('verified-count').textContent = entries.filter(site => site.current).length;
   document.getElementById('snapshot-count').textContent = entries.reduce((total, site) => total + site.snapshots.length, 0);
+
+  const alerts = entries
+    .filter(site => Object.hasOwn(attentionOrder, site.status))
+    .sort((a, b) => attentionOrder[a.status] - attentionOrder[b.status] || a.slug.localeCompare(b.slug));
+  const alertsPanel = document.getElementById('overview-alerts');
+  if (alertsPanel) {
+    alertsPanel.hidden = alerts.length === 0;
+    document.getElementById('overview-alert-list').replaceChildren(...alerts.slice(0, 5).map(site => {
+      const item = document.createElement('li');
+      const badge = document.createElement('span');
+      badge.className = 'status';
+      showStatus(badge, site.status);
+      const main = document.createElement('div');
+      main.className = 'overview-alert-main';
+      const link = document.createElement('a');
+      link.className = 'overview-alert-site';
+      link.href = siteHref(site.slug);
+      link.dataset.consoleLink = '';
+      link.textContent = site.slug;
+      const detail = document.createElement('p');
+      detail.className = 'overview-alert-detail';
+      detail.textContent = alertDetail(site);
+      detail.title = detail.textContent;
+      main.append(link, detail);
+      const action = document.createElement('a');
+      action.className = 'overview-alert-action';
+      action.href = siteHref(site.slug);
+      action.dataset.consoleLink = '';
+      action.textContent = '查看详情 →';
+      item.append(badge, main, action);
+      return item;
+    }));
+  }
+
   const recent = entries.flatMap(site => site.snapshots.map(snapshot => ({ slug: site.slug, snapshot })))
     .sort((a, b) => Date.parse(b.snapshot.verifiedAt) - Date.parse(a.snapshot.verifiedAt))
     .slice(0, 6);
@@ -66,11 +110,14 @@ export function renderDirectory(entries) {
     const part = name => row.querySelector('[data-row-' + name + ']');
     part('site').href = siteHref(site.slug);
     part('site').textContent = site.slug;
-    part('source').textContent = site.source;
+    const source = part('source');
+    source.textContent = site.source;
+    source.title = site.source;
     showStatus(part('status'), site.status);
     const url = part('url');
     url.href = site.url;
     url.textContent = site.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    url.title = site.url;
     url.hidden = !site.current;
     part('pending').hidden = Boolean(site.current);
     const check = part('check');

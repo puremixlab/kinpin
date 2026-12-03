@@ -2,6 +2,37 @@ import { renderSite, socialNames } from './site.js';
 import { renderDirectory, renderOverview, siteHref } from './console.js';
 import { applyBrand, setupBrandEditor } from './brand.js';
 
+const THEME_KEY = 'kinpin-theme';
+function normalizeTheme(value) {
+  return value === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(value) {
+  const theme = normalizeTheme(value);
+  const isDark = theme === 'dark';
+  document.documentElement.dataset.theme = theme;
+  const label = isDark ? '切换浅色主题' : '切换深色主题';
+  for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-pressed', String(isDark));
+  }
+}
+try {
+  applyTheme(localStorage.getItem(THEME_KEY));
+} catch {
+  applyTheme('light');
+}
+document.addEventListener('click', event => {
+  const btn = event.target.closest?.('[data-theme-toggle]');
+  if (!btn) return;
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch {}
+});
+window.addEventListener('storage', event => {
+  if (event.key === THEME_KEY) applyTheme(event.newValue);
+});
+
 const byId = id => document.getElementById(id);
 const signIn = byId('sign-in');
 const signOut = byId('sign-out');
@@ -58,15 +89,15 @@ const brandEditor = setupBrandEditor({ api, message, onSave: brand => {
 
 const pageCopy = {
   activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
-  activate: ['登记站点', '填写开通码和已发布的 ENS 或 IPNS 名称。'],
-  adminActivate: ['登记站点', '填写现有站点的发布来源，服务会开始追踪版本。'],
-  signIn: ['', '查看站点的固定状态、托管网址和历史快照。'],
+  activate: ['登记站点', ''],
+  adminActivate: ['登记站点', ''],
+  signIn: ['', '管理已固定站点与历史快照。'],
   adminSignIn: ['超级管理员登录', '使用部署时配置的管理员令牌进入。'],
-  detail: ['站点详情', '核对当前提供的版本与本次发布的 CID。'],
-  overview: ['概览', '查看站点托管情况和最近核验的版本。'],
-  directory: ['站点', '查找已登记的 ENS 或 IPNS 站点，查看固定状态与访问链接。'],
-  access: ['访问与开通', '查看当前账户和客户接入方式。'],
-  admin: ['超级管理员', '管理全站站点、客户开通码和品牌外观。'],
+  detail: ['站点详情', ''],
+  overview: ['概览', ''],
+  directory: ['站点', ''],
+  access: ['访问与开通', ''],
+  admin: ['超级管理员', ''],
 };
 
 const sessionIdentity = () => token || socialRef;
@@ -145,8 +176,12 @@ function setLoginBusy(busy, button, label) {
 
 function updateSocialButtons() {
   for (const button of socialButtons) {
-    button.disabled = walletButton.disabled || !enabledSocial.has(button.dataset.socialProvider);
+    const enabled = enabledSocial.has(button.dataset.socialProvider);
+    button.hidden = !enabled;
+    button.disabled = walletButton.disabled || !enabled;
   }
+  const adminSignIn = consolePage() === 'admin' && !sessionIdentity();
+  byId('login-social').hidden = adminSignIn || (enabledSocial.size === 0 && !socialMessage.textContent);
 }
 
 for (const button of socialButtons) {
@@ -198,9 +233,11 @@ function showPage(focus = false) {
   const title = view === 'signIn' ? `登录 ${serviceName()}` : currentTitle;
 
   const activeHeading = showLogin ? loginTitle : pageTitle;
+  const introEl = byId(showLogin ? 'login-intro' : 'page-intro');
   document.title = view === 'signIn' ? title : (site?.slug ?? title) + ' · ' + serviceName();
   activeHeading.textContent = title;
-  byId(showLogin ? 'login-intro' : 'page-intro').textContent = description;
+  introEl.textContent = description;
+  introEl.hidden = !description;
   document.body.classList.toggle('has-login', showLogin);
   document.body.classList.toggle('admin-login', adminSignIn);
   document.body.classList.toggle('has-console', signedIn);
@@ -217,10 +254,10 @@ function showPage(focus = false) {
 
   loginPanel.hidden = !showLogin;
   loginMethods.hidden = registration || adminSignIn;
-  byId('login-social').hidden = adminSignIn;
+  updateSocialButtons();
   byId('admin-login-link').hidden = registration || adminPage;
   byId('key-label').textContent = adminSignIn ? '管理员令牌' : '访问令牌';
-  byId('key-help').textContent = adminSignIn ? '管理员令牌由部署者配置，可管理整个服务。' : defaultKeyHelp;
+  byId('key-help').textContent = adminSignIn ? '输入部署时配置的管理员令牌。' : defaultKeyHelp;
   tokenButton.firstElementChild.textContent = adminSignIn ? '进入管理后台' : '进入工作台';
   if (adminSignIn) showLoginMethod('token');
   else if (showLogin && registration) showLoginMethod('wallet');
@@ -343,9 +380,23 @@ function newSiteToken() {
   return 'kp_' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function copySecret(field, feedback) {
+function flashCopied(button) {
+  if (!button) return;
+  const original = button.dataset.copyLabel ?? button.textContent;
+  button.dataset.copyLabel = original;
+  button.textContent = '已复制';
+  button.dataset.copied = 'true';
+  clearTimeout(Number(button.dataset.copyTimer));
+  button.dataset.copyTimer = String(setTimeout(() => {
+    button.textContent = original;
+    delete button.dataset.copied;
+  }, 1800));
+}
+
+async function copySecret(field, feedback, button) {
   try {
     await navigator.clipboard.writeText(field.value);
+    flashCopied(button);
     message(feedback, '已复制。');
   } catch {
     field.focus();
@@ -445,9 +496,11 @@ function bindComments(card, site) {
   code.value = '<script defer src="' + window.location.origin + '/comments.js" data-slug="' + site.slug
     + '" data-site="' + site.source + '"></script>';
   showEnabled(Boolean(site.commentsEnabled));
-  part('copy').addEventListener('click', async () => {
+  const commentCopy = part('copy');
+  commentCopy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(code.value);
+      flashCopied(commentCopy);
       message(part('state'), '已复制嵌入代码。');
     } catch {
       code.focus();
@@ -622,11 +675,11 @@ issueCode.addEventListener('click', async () => {
   }
 });
 
-document.getElementById('copy-site-token').addEventListener('click', () => {
-  copySecret(issuedSiteToken, document.getElementById('token-message'));
+document.getElementById('copy-site-token').addEventListener('click', event => {
+  copySecret(issuedSiteToken, document.getElementById('token-message'), event.currentTarget);
 });
-document.getElementById('copy-activation-code').addEventListener('click', () => {
-  copySecret(issuedActivationCode, issueMessage);
+document.getElementById('copy-activation-code').addEventListener('click', event => {
+  copySecret(issuedActivationCode, issueMessage, event.currentTarget);
 });
 
 function clearSession() {
@@ -704,10 +757,9 @@ async function restoreSocialSession() {
     return;
   }
   enabledSocial = new Set(options.providers);
+  socialHelp.textContent = '';
+  socialHelp.hidden = true;
   updateSocialButtons();
-  const unavailable = Object.keys(socialNames).filter(provider => !enabledSocial.has(provider));
-  socialHelp.textContent = unavailable.map(provider => socialNames[provider]).join('、') + ' 登录尚未配置。';
-  socialHelp.hidden = unavailable.length === 0;
   const session = options.session;
   if (!session?.ref || !Object.hasOwn(socialNames, session.provider) || sessionIdentity()) return;
   try {

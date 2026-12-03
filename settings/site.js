@@ -25,18 +25,18 @@ function showLink(link, url) {
 
 function readiness(site) {
   if (site.status === 'degraded') {
-    return ['上一个已核验版本仍可访问', '最近一次检查未能完成。你可以查看原因，再次检查发布节点和站点内容。'];
+    return ['旧版快照可访问', '最近一次检查未通过，可查看详情并重试。'];
   }
   if (site.status === 'syncing') {
-    return ['正在检查发布来源', site.current ? '检查期间，读者仍能打开当前已核验版本。' : '请让发布节点保持在线，直到首次核验通过。'];
+    return ['正在检查发布来源', site.current ? '检查期间继续提供当前版本。' : '首次核验完成前请保持源节点在线。'];
   }
   if (site.current) {
-    return ['已可读取固定站点', '核对下方版本与本次发布的 CID。内容已核验后，发布节点可以下线。'];
+    return ['已核验并可访问', '下方版本核对无误后，发布节点可离线。'];
   }
   if (site.status === 'error') {
-    return ['首次固定尚未完成', '请查看同步详情，确保发布节点在线后重新检查。'];
+    return ['首次固定未完成', '请查看同步详情并保持源节点在线后重试。'];
   }
-  return ['等待首个完整快照', '服务将解析发布来源，下载站内文件并核验首页。'];
+  return ['等待首次核验', '正在解析发布来源并核验整站内容。'];
 }
 
 export function renderSite(site, { api, message, getWalletSession, onUpdate, canDisconnectSocial }) {
@@ -189,6 +189,15 @@ export function renderSite(site, { api, message, getWalletSession, onUpdate, can
     const feedback = link === part('hosted') ? syncFeedback : part('copy-feedback');
     try {
       await navigator.clipboard.writeText(link.href);
+      const original = button.dataset.copyLabel ?? button.textContent;
+      button.dataset.copyLabel = original;
+      button.textContent = '已复制';
+      button.dataset.copied = 'true';
+      clearTimeout(Number(button.dataset.copyTimer));
+      button.dataset.copyTimer = String(setTimeout(() => {
+        button.textContent = original;
+        delete button.dataset.copied;
+      }, 1800));
       message(feedback, '网址已复制。');
     } catch {
       link.focus();

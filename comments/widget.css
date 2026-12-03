@@ -2,36 +2,64 @@
   display: block;
   inline-size: min(100%, 44rem);
   margin: 2.5rem auto 1rem;
-  padding-block-start: 1.4rem;
-  border-block-start: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   font: inherit;
   color: inherit;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden], p:empty { display: none; }
-h2 { margin: 0 0 1rem; font-size: 1.2em; line-height: 1.35; }
-ul { list-style: none; margin: 0; padding: 0; }
-li {
-  padding-block: .8rem;
-  border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+h2 {
+  margin: 0 0 1.1rem;
+  font-size: 1.15em;
+  font-weight: 680;
+  letter-spacing: -.02em;
+  line-height: 1.35;
 }
-li p { margin: .35rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-time { margin-inline-start: .75em; font-size: .85em; }
-form { margin-block-start: 1.25rem; }
-label { display: block; margin-block-end: .75rem; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+li {
+  padding: .9rem 1.05rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: .75rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+li p { margin: .45rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+time {
+  margin-inline-start: .75em;
+  font-size: .82em;
+  opacity: .68;
+  font-variant-numeric: tabular-nums;
+}
+form { margin-block-start: 1.4rem; }
+label { display: block; margin-block-end: .85rem; font-size: .92em; font-weight: 560; }
 input, textarea, button {
   display: block;
-  margin-block-start: .3rem;
-  padding: .48rem .65rem;
-  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
-  border-radius: .35rem;
-  background: transparent;
+  margin-block-start: .38rem;
+  padding: .56rem .78rem;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: .6rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
   color: inherit;
   font: inherit;
+  transition: border-color .16s ease, background-color .16s ease;
 }
 input { max-inline-size: 100%; }
-textarea { inline-size: 100%; resize: vertical; }
-button { cursor: pointer; }
-button:disabled { opacity: .6; cursor: default; }
+textarea { inline-size: 100%; resize: vertical; min-block-size: 5.5rem; }
+input:focus, textarea:focus {
+  border-color: color-mix(in srgb, currentColor 58%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  outline: none;
+}
+button {
+  cursor: pointer;
+  padding: .54rem 1.1rem;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-color: color-mix(in srgb, currentColor 42%, transparent);
+}
+button:disabled { opacity: .52; cursor: default; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

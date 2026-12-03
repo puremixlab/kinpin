@@ -1,3 +1,34 @@
+const THEME_KEY = 'kinpin-theme';
+function normalizeTheme(value) {
+  return value === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(value) {
+  const theme = normalizeTheme(value);
+  const isDark = theme === 'dark';
+  document.documentElement.dataset.theme = theme;
+  const label = isDark ? '切换浅色主题' : '切换深色主题';
+  for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-pressed', String(isDark));
+  }
+}
+try {
+  applyTheme(localStorage.getItem(THEME_KEY));
+} catch {
+  applyTheme('light');
+}
+document.addEventListener('click', event => {
+  const btn = event.target.closest?.('[data-theme-toggle]');
+  if (!btn) return;
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch {}
+});
+window.addEventListener('storage', event => {
+  if (event.key === THEME_KEY) applyTheme(event.newValue);
+});
+
 const header = document.querySelector('.site-header');
 const desktopNav = header.querySelector('.desktop-nav');
 const navButtons = [...desktopNav.querySelectorAll('button[aria-controls]')];

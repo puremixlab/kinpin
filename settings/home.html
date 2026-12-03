@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -176,18 +176,28 @@
               >打开工作台
               <img class="icon" src="/assets/icons/door.svg" alt="" width="14" height="14" aria-hidden="true"
             /></a>
+            <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深色主题" title="切换深色主题" aria-pressed="false">
+              <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+              <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+            </button>
           </div>
-          <button
-            class="landing-mobile-trigger"
-            type="button"
-            aria-label="打开主菜单"
-            aria-haspopup="dialog"
-            aria-controls="mobile-main-menu"
-          >
-            <svg class="icon" width="24" height="24" aria-hidden="true">
-              <use href="/assets/landing/icons.svg#menu"></use>
-            </svg>
-          </button>
+          <div class="landing-mobile-controls">
+            <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深色主题" title="切换深色主题" aria-pressed="false">
+              <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+              <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+            </button>
+            <button
+              class="landing-mobile-trigger"
+              type="button"
+              aria-label="打开主菜单"
+              aria-haspopup="dialog"
+              aria-controls="mobile-main-menu"
+            >
+              <svg class="icon" width="24" height="24" aria-hidden="true">
+                <use href="/assets/landing/icons.svg#menu"></use>
+              </svg>
+            </button>
+          </div>
         </nav>
         <dialog class="landing-mobile-menu" id="mobile-main-menu" aria-label="主菜单">
           <div class="landing-mobile-menu-inner">
@@ -354,11 +364,11 @@
               </div>
               <h1 id="hero-title">IPFS 站点固定</h1>
               <p class="hero-copy">
-                把整站固定在在线节点，让文章和站内图片持续可访问。<br class="hero-line-break" /><a
+                整站固定在在线节点，图片与样式随站保存。<a
                   class="keep-together"
                   href="#verification"
                   >新版核验通过后再切换</a
-                >，读者继续用同一个托管链接。
+                >，链接始终不变。
               </p>
               <div class="hero-actions">
                 <a class="start-hosting" href="/activate"
@@ -647,7 +657,9 @@
                                     <input type="checkbox" aria-label="选择 读书笔记" /><span>读书笔记</span>
                                   </div>
                                 </th>
-                                <td></td>
+                                <td>
+                                  <div class="copy-field"><span>book-notes.eth</span></div>
+                                </td>
                                 <td>
                                   <div class="copy-field">
                                     <span class="example-host">reading-log--pin.example</span>
@@ -681,7 +693,9 @@
                                     <input type="checkbox" aria-label="选择 独立刊物" /><span>独立刊物</span>
                                   </div>
                                 </th>
-                                <td></td>
+                                <td>
+                                  <div class="copy-field"><span>indie-zine.eth</span></div>
+                                </td>
                                 <td>
                                   <div class="copy-field">
                                     <span class="example-host">indie-zine--pin.example</span>
@@ -733,7 +747,9 @@
                                     <input type="checkbox" aria-label="选择 航线日志" /><span>航线日志</span>
                                   </div>
                                 </th>
-                                <td></td>
+                                <td>
+                                  <div class="copy-field"><span>voyage-log.eth</span></div>
+                                </td>
                                 <td>
                                   <div class="copy-field">
                                     <span class="example-host">voyage-log--pin.example</span>
@@ -780,10 +796,10 @@
         >
           <div class="landing-section-intro">
             <h2 id="hosting-problems-title">
-              发布电脑关机后，<span class="keep-together">站点</span>怎么继续访问？
+              源节点离线后，<span class="keep-together">站点</span>如何保持可访问
             </h2>
             <p>
-              当发布节点离线、名称暂时无法解析，或新版缺少文件时，{{.Name}} 会继续通过在线节点提供已核验的<span
+              当发布端关机、名称解析中断或新版缺文件时，{{.Name}} 继续提供已核验<span
                 class="keep-together"
                 >站点快照</span
               >。
@@ -844,14 +860,13 @@
           aria-labelledby="distributed-title"
         >
           <div>
-            <h2 id="distributed-title">新版核验通过，读者继续用原链接</h2>
+            <h2 id="distributed-title">核验通过再切换，原链接不中断</h2>
             <p>
-              你可以继续用 Kinpage 或其他工具发布。{{.Name}} 从已登记的名称找到新
-              CID，固定整站并核验页面和资源。新版核验完成后，托管网址才切换过去。
+              继续使用 Kinpage 或其他工具发布。{{.Name}} 解析新 CID 并核验页面与资源，确认完整后再切换托管版本。
             </p>
             <p>
-              想保留某次发布的访问地址，可以从工作台复制独立快照网址。符合条件的单级
-              <code>.eth</code> 站点还可以接入公共网关。下方使用示例网址展示长期托管。
+              支持在工作台复制任意历史快照链接；符合条件的单级
+              <code>.eth</code> 站点还可接入公共网关。
             </p>
           </div>
           <div class="landing-browser-demo">
@@ -862,8 +877,8 @@
               muted=""
               playsinline=""
               loop=""
-              preload="none"
-              poster="/assets/pinning-hero.webp"
+              preload="metadata"
+              poster="/assets/landing/sites-poster.webp"
               src="/assets/landing/sites-loop.mp4"
               aria-hidden="true"
             ></video>
@@ -880,57 +895,74 @@
         >
           <div class="landing-section-intro landing-feature-intro">
             <h2 id="toolchain-title">你照常发布，{{.Name}} 接手固定与核验</h2>
-            <p>登记已有的发布来源后，文章、图片和样式跟随站点一同保存。<a href="#workflow">查看接入步骤</a>。</p>
+            <p>登记发布来源后，网页、图片与样式随整站同步保存。<a href="#workflow">查看接入步骤</a>。</p>
           </div>
           <div class="landing-feature-grid">
             <article class="landing-feature-card">
-              <div class="landing-feature-icon">
-                <svg class="icon" width="24" height="24" aria-hidden="true">
-                  <use href="/assets/landing/icons.svg#deploy"></use>
-                </svg>
+              <div class="landing-feature-head">
+                <div class="landing-feature-icon">
+                  <svg class="icon" width="24" height="24" aria-hidden="true">
+                    <use href="/assets/landing/icons.svg#deploy"></use>
+                  </svg>
+                </div>
+                <span class="landing-feature-index">01</span>
               </div>
               <div>
                 <h3>整站固定</h3>
-                <p>递归保存站点 CID 下的网页、图片和样式，读者可以一并读取当次发布的站内文件。</p>
+                <p>递归固定站点 CID 下的网页、图片与样式文件。</p>
                 <span class="landing-feature-badge">网页与站内资源</span>
               </div>
             </article>
             <article class="landing-feature-card">
-              <div class="landing-feature-icon">
-                <svg class="icon" width="24" height="24" aria-hidden="true">
-                  <use href="/assets/landing/icons.svg#globe"></use>
-                </svg>
+              <div class="landing-feature-head">
+                <div class="landing-feature-icon">
+                  <svg class="icon" width="24" height="24" aria-hidden="true">
+                    <use href="/assets/landing/icons.svg#globe"></use>
+                  </svg>
+                </div>
+                <span class="landing-feature-index">02</span>
               </div>
               <div>
-                <h3>持续跟踪发布来源</h3>
-                <p>登记已有的 ENS 或原生 IPNS 名称，{{.Name}} 定期检查新 CID。</p>
+                <h3>跟踪发布来源</h3>
+                <p>登记 ENS 或原生 IPNS 名称，定期轮询新版本。</p>
                 <span class="landing-feature-badge">ENS / IPNS</span>
               </div>
             </article>
-            <article class="landing-feature-card">
-              <div class="landing-feature-icon">
-                <svg class="icon" width="24" height="24" aria-hidden="true">
-                  <use href="/assets/landing/icons.svg#rollbacks"></use>
-                </svg>
+            <article class="landing-feature-card landing-feature-card--featured">
+              <div class="landing-feature-head">
+                <div class="landing-feature-icon">
+                  <svg class="icon" width="24" height="24" aria-hidden="true">
+                    <use href="/assets/landing/icons.svg#rollbacks"></use>
+                  </svg>
+                </div>
+                <span class="landing-feature-index">03</span>
               </div>
               <div>
                 <h3>核验后切换并保留快照</h3>
-                <p>从在线节点核验数据块并试读首页。每个通过核验的版本都有独立地址。</p>
+                <p>核验数据块与首页读取无误后再切流量，历史版本保留独立地址。</p>
+                <div class="landing-feature-flow" aria-hidden="true">
+                  <span>解析 CID</span><span aria-hidden="true">→</span><span>核验数据块</span><span aria-hidden="true">→</span><span>切换快照</span>
+                </div>
+              </div>
+              <div>
                 <span class="landing-feature-badge">历史版本可访问</span>
               </div>
             </article>
             <article class="landing-feature-card">
-              <div class="landing-feature-icon">
-                <svg class="icon" width="24" height="24" aria-hidden="true">
-                  <use href="/assets/landing/icons.svg#ssl"></use>
-                </svg>
+              <div class="landing-feature-head">
+                <div class="landing-feature-icon">
+                  <svg class="icon" width="24" height="24" aria-hidden="true">
+                    <use href="/assets/landing/icons.svg#ssl"></use>
+                  </svg>
+                </div>
+                <span class="landing-feature-index">04</span>
               </div>
               <div>
-                <h3>用站点令牌接入</h3>
+                <h3>站点令牌接入</h3>
                 <p>
-                  发布工具可以通过
+                  通过
                   <a href="https://github.com/puremixlab/kinpin/blob/main/API.md">接口文档</a>
-                  查询固定状态、读取历史快照或立即发起检查。
+                  查询固定状态、读取快照或触发检查。
                 </p>
                 <span class="landing-feature-badge">发布客户端</span>
               </div>
@@ -948,7 +980,7 @@
         >
           <div class="landing-section-intro">
             <h2 id="domain-title">接入已有的 IPFS 站点</h2>
-            <p>准备已发布的 ENS 或 IPNS 名称。用钱包签名登录，填入管理员签发的开通码，登记站点并等待首次核验。</p>
+            <p>钱包签名登录，填入开通码与 ENS / IPNS 名称即可开始追踪。</p>
             <a class="landing-domain-action" href="/activate">开始登记</a>
           </div>
           <div class="landing-domain-art" aria-hidden="true">
@@ -980,7 +1012,7 @@
               <div>==================================-------::::......         ...::-==+*******++==--::...             ....:::---===++++***######%%%%%%%%%%####</div>
               <div>==================================-----:::::.....           ..::--=++**###***++==-:::...            ....:::---===+++****#####%%%%%%%%%%%%###</div>
               <div>===============++++++++==========------::::.....            ..::-==+**#####***++=--:::...          .....:::---===+++***#####%%%%%%%%%%%%%###</div>
-              <div>=========++++++++++++++++========-----::::.....            ...:--=++**######***+==--:::...        .....:::---===+++****#####%%%%%%%%%%%%%%##</div></div>
+              <div>=========++++++++++++++++========-----::::.....            ...:--=++**######***+==--:::...        .....:::---===+++****#####%%%%%%%%%%%%%%##</div>
             </div>
             <i class="landing-domain-marker orange"></i><i class="landing-domain-marker orange"></i
             ><i class="landing-domain-marker orange"></i><i class="landing-domain-marker black"></i

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +25,10 @@
         <a id="switch-page" data-console-link href="/activate">开通站点</a>
         <span class="session-label" id="session-label" hidden></span>
         <button type="button" class="secondary compact" id="sign-out" hidden>退出</button>
+        <button type="button" class="secondary compact theme-toggle" data-theme-toggle aria-label="切换深色主题" title="切换深色主题" aria-pressed="false">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        </button>
       </nav>
     </div>
   </header>
@@ -52,7 +56,7 @@
         <div class="login-main">
           <header class="login-heading">
             <h1 id="login-title" tabindex="-1">登录 {{.Name}}</h1>
-            <p class="intro" id="login-intro">查看站点的固定状态、托管网址和历史快照。</p>
+            <p class="intro" id="login-intro">管理已固定站点与历史快照。</p>
           </header>
 
           <div class="login-methods" id="login-methods" role="group" aria-label="登录方式">
@@ -61,7 +65,7 @@
           </div>
 
           <div class="login-method" id="wallet-login">
-            <p class="hint" id="wallet-help">使用 MetaMask 等以太坊钱包签名。签名在链下完成，无需支付 Gas。</p>
+            <p class="hint" id="wallet-help">链下签名登录，无需支付 Gas。</p>
             <button class="login-submit" type="button" id="wallet-sign-in" aria-describedby="wallet-help">
               <span>连接钱包并签名</span>
             </button>
@@ -74,14 +78,14 @@
               <input id="key" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="key-help">
               <button id="reveal-key" type="button" aria-controls="key">显示令牌</button>
             </div>
-            <p class="hint" id="key-help">站点令牌在登记时发放，用于管理对应站点和接入 Kinpage。管理员令牌由部署者配置，可管理整个服务。</p>
+            <p class="hint" id="key-help">输入站点令牌或管理员令牌。</p>
             <button class="login-submit" type="submit" id="token-sign-in">
               <span>进入工作台</span>
             </button>
             <p id="login-message" class="message" role="status"></p>
           </form>
 
-          <section class="login-social" id="login-social" aria-labelledby="social-login-label">
+          <section class="login-social" id="login-social" aria-labelledby="social-login-label" hidden>
             <h2 id="social-login-label">社交账号登录</h2>
             <div class="login-social-options">
               <button class="secondary" type="button" data-social-provider="google" disabled>使用 Google 登录</button>
@@ -128,28 +132,28 @@
         <div class="field" id="activation-code-field">
           <label for="activation-code">开通码</label>
           <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help">
-          <p class="hint" id="activation-code-help">由管理员提供，每个码可以登记一个站点。</p>
+          <p class="hint" id="activation-code-help">管理员签发，一码一站点。</p>
         </div>
         <div class="field">
           <label for="activation-source">ENS 或 IPNS 名称</label>
           <input id="activation-source" type="text" required maxlength="260" spellcheck="false" autocapitalize="none" placeholder="example.eth" aria-describedby="activation-source-help">
-          <p class="hint" id="activation-source-help">填写已经发布的站点名称。首次核验完成前，请让发布节点保持在线。</p>
+          <p class="hint" id="activation-source-help">首次核验完成前请保持源节点在线。</p>
         </div>
         <div class="field">
           <label for="activation-slug">站点标识</label>
           <input id="activation-slug" type="text" required maxlength="40" spellcheck="false" autocapitalize="none" placeholder="my-site" aria-describedby="activation-slug-help">
-          <p class="hint" id="activation-slug-help">托管网址的一部分。可用 1 到 40 个字母、数字或连字符，首尾须为字母或数字，连字符不能连续。</p>
+          <p class="hint" id="activation-slug-help">1–40 位字母、数字或连字符。</p>
         </div>
         <button type="submit">登记站点</button>
         <p id="activation-message" class="message" role="status"></p>
       </form>
 
       <aside class="access-guide" aria-labelledby="guide-title">
-        <h2 id="guide-title">站点如何就绪</h2>
+        <h2 id="guide-title">接入手顺</h2>
         <ol>
-          <li><strong>登记现有发布地址</strong><span>用同一个 ENS 或 IPNS 名称继续发文章。</span></li>
-          <li><strong>等待整站核验</strong><span>在工作台核对本次发布的 CID。</span></li>
-          <li><strong>分享访问链接</strong><span>已核验的站点由在线节点提供。</span></li>
+          <li><strong>登记发布名称</strong><span>继续用原 ENS 或 IPNS 发布</span></li>
+          <li><strong>等待整站核验</strong><span>核对本次发布的 CID</span></li>
+          <li><strong>使用托管链接</strong><span>在线节点持续提供访问</span></li>
         </ol>
         <a href="/#workflow">查看工作流程</a>
       </aside>
@@ -165,6 +169,10 @@
               <div><dt>可访问站点</dt><dd id="verified-count">0</dd></div>
               <div><dt>已核验快照</dt><dd id="snapshot-count">0</dd></div>
             </dl>
+          </section>
+          <section class="card overview-alerts" id="overview-alerts" aria-labelledby="overview-alerts-title" hidden>
+            <div class="list-heading"><h2 id="overview-alerts-title">待处理或同步中站点</h2><a href="/console/sites" data-console-link>查看全部</a></div>
+            <ul class="overview-alert-list" id="overview-alert-list"></ul>
           </section>
           <div class="overview-grid">
             <section class="card activity-panel" aria-labelledby="recent-title">
@@ -240,12 +248,12 @@
           <section class="card" aria-labelledby="account-title">
             <h2 id="account-title">当前登录方式</h2>
             <p class="wallet-address account-identity" id="account-identity"></p>
-            <p class="hint">站点令牌可供发布客户端查询托管状态和触发检查。用钱包或已关联的社交账号登录，可以管理对应的站点。</p>
+            <p class="hint">钱包或社交账号可管理已关联站点。</p>
             <a id="manage-activation-link" href="/admin" data-console-link hidden>进入超级管理员页面</a>
           </section>
           <section class="card" id="social-claim-panel" aria-labelledby="social-claim-title" hidden>
             <h2 id="social-claim-title">关联已有站点</h2>
-            <p class="hint" id="claim-help">使用登记时取得的站点令牌，授权当前社交账号管理这个站点。</p>
+            <p class="hint" id="claim-help">输入站点令牌以授权当前社交账号。</p>
             <form id="claim-site" class="field" autocomplete="off">
               <label for="claim-token">站点令牌</label>
               <input id="claim-token" type="password" required spellcheck="false" autocapitalize="none" aria-describedby="claim-help">
@@ -276,7 +284,7 @@
             </section>
             <section class="card operator-card" id="operator" aria-labelledby="operator-title">
             <h2 id="operator-title">客户开通</h2>
-            <p class="hint">给客户生成一次性开通码，有效期 7 天。</p>
+            <p class="hint">生成有效期 7 天的一次性开通码。</p>
             <div class="actions">
               <button type="button" id="issue-code">生成开通码</button>
               <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
@@ -298,7 +306,7 @@
               <h2 id="brand-settings-title">品牌设置</h2>
               <a href="/" target="_blank" rel="noopener">预览首页</a>
             </div>
-            <p class="hint">应用到首页、登录页和管理工作台。留空的名称和主色沿用部署配置。</p>
+            <p class="hint">留空项沿用部署默认配置。</p>
             <form id="brand-form" autocomplete="off">
               <fieldset class="brand-fields" disabled>
                 <legend class="sr-only">品牌外观</legend>
@@ -325,7 +333,7 @@
                   <p id="brand-favicon-status" class="hint"></p>
                   <label class="check" id="brand-reset-icon-label" hidden><input id="brand-reset-icon" type="checkbox">恢复部署默认图标</label>
                 </div>
-                <p id="brand-file-help" class="hint">PNG、WebP、JPEG、SVG 或 ICO，每个文件最多 2 MiB。</p>
+                <p id="brand-file-help" class="hint">PNG / WebP / JPEG / SVG / ICO，≤ 2 MiB。</p>
                 <div class="actions">
                   <button type="submit">保存品牌</button>
                   <p class="message" id="brand-save-message" role="status"></p>
@@ -396,13 +404,13 @@
           <h4>公共网关</h4>
           <a class="gateway-url" data-gateway target="_blank" rel="noopener noreferrer"></a>
           <label class="check"><input type="checkbox" data-enabled>通过公共网关提供已核验版本</label>
-          <p class="hint">开启后，只要 ENS 仍指向此发布源，读者就能沿用上方网址访问已核验的快照。</p>
+          <p class="hint">开启后，原公共网关网址可读取已核验快照。</p>
           <div class="actions">
             <button type="submit" class="secondary">保存网关设置</button>
             <p class="message" data-message role="status"></p>
           </div>
         </form>
-        <p class="hint gateway-unavailable" data-gateway-unavailable hidden>公共网关可用于符合条件的单级 .eth 站点。本站点可使用独立的托管网址。</p>
+        <p class="hint gateway-unavailable" data-gateway-unavailable hidden>仅单级 .eth 站点可启用公共网关。</p>
         <section class="wallet-setting" aria-label="站点钱包">
           <h4>站点钱包</h4>
           <p data-owner class="wallet-address" hidden></p>
@@ -426,7 +434,7 @@
           </div>
         </form>
         <div data-comment-embed hidden>
-          <p class="hint">将嵌入代码放到 Kinpage「站点设置 → 自定义代码 → Body 结尾」，再发布站点。</p>
+          <p class="hint">粘贴到站点「自定义代码 → Body 结尾」后重新发布。</p>
           <label>评论嵌入代码<textarea readonly rows="2" data-comment-code></textarea></label>
           <button type="button" class="secondary" data-comment-copy>复制代码</button>
         </div>
