@@ -4,6 +4,7 @@ import { applyBrand, setupBrandEditor } from './brand.js';
 import { setupSocialEditor } from './social-admin.js';
 import { setupCommentsPage } from './comments-page.js';
 import { accountResult, setupAccountMethods, socialNames } from './account.js';
+import { bindCharCounter, bindTabGroup, setFieldError, validateSlugValue, validateSourceValue } from './form-kit.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -316,9 +317,12 @@ function showPage(focus = false, initialToken = '') {
   if (manage) {
     byId('admin-site-count').textContent = siteEntries.length;
     byId('admin-ready-count').textContent = siteEntries.filter(site => site.current).length;
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    adminTabs.activate(requestedTab, { user: false });
     brandEditor.load();
     socialEditor.load();
   }
+  syncActivationPreview?.();
   if (signedIn) commentsPage.syncNavBadgeFromSites(siteEntries);
   sites.replaceChildren();
   if (site) {
@@ -595,13 +599,14 @@ function bindComments(card, site) {
   refresh.addEventListener('click', () => load());
   filter.addEventListener('change', () => load());
   more.addEventListener('click', () => load(next));
-  section.addEventListener('toggle', () => {
-    if (section.open && checkbox.checked && !list.childElementCount) load();
+  card.addEventListener('site:tab', event => {
+    if (event.detail.tab === 'comments' && checkbox.checked && !list.childElementCount) load();
   });
-  if (site.telegramReviewAvailable) bindTelegramReview(section, endpoint + '/telegram');
+  if (card.dataset.activeTab === 'comments' && checkbox.checked) load();
+  if (site.telegramReviewAvailable) bindTelegramReview(card, section, endpoint + '/telegram');
 }
 
-function bindTelegramReview(section, endpoint) {
+function bindTelegramReview(card, section, endpoint) {
   const panel = section.querySelector('[data-comment-telegram]');
   const part = name => panel.querySelector('[data-telegram-' + name + ']');
   const feedback = part('feedback');
@@ -613,6 +618,7 @@ function bindTelegramReview(section, endpoint) {
   let loaded = false;
   let busy = false;
   panel.hidden = false;
+  section.classList.add('has-telegram');
 
   function render(view) {
     part('bot-form').hidden = !view.canConfigureBot;
@@ -697,9 +703,10 @@ function bindTelegramReview(section, endpoint) {
       update('', { method: 'DELETE' }, '已清除绑定。');
     }
   });
-  section.addEventListener('toggle', () => {
-    if (section.open && !loaded) update();
+  card.addEventListener('site:tab', event => {
+    if (event.detail.tab === 'comments' && !loaded) update();
   });
+  if (card.dataset.activeTab === 'comments') update();
 }
 
 walletButton.addEventListener('click', async () => {
@@ -759,16 +766,125 @@ adminLoginForm.addEventListener('submit', async event => {
   }
 });
 
+const adminTabs = bindTabGroup({
+  container: byId('admin-panel'),
+  tabAttr: 'data-admin-tab',
+  panelAttr: 'data-admin-panel',
+  defaultTab: 'overview',
+  onSelect(next, options) {
+    if (options.user && location.pathname === '/admin') {
+      const params = new URLSearchParams(location.search);
+      if (next === 'overview') params.delete('tab');
+      else params.set('tab', next);
+      const query = params.toString();
+      history.replaceState(history.state, '', location.pathname + (query ? '?' + query : ''));
+    }
+    if (next === 'brand') brandEditor.load();
+    if (next === 'social') socialEditor.load();
+  },
+});
+
+const activationSource = byId('activation-source');
+const activationSlug = byId('activation-slug');
+const activationCodeError = byId('activation-code-error');
+const activationSourceError = byId('activation-source-error');
+const activationSlugError = byId('activation-slug-error');
+const activationUrlPreview = byId('activation-url-preview');
+const activationReadyBadge = byId('activate-ready-badge');
+const activationChecklist = byId('activation-checklist');
+const updateSlugCounter = bindCharCounter(activationSlug, byId('activation-slug-counter'), 40);
+
+function validateActivationCode() {
+  if (sessionIsAdmin) return setFieldError(activationCode, activationCodeError, '');
+  const code = activationCode.value.trim();
+  return setFieldError(activationCode, activationCodeError, code ? '' : '请输入管理员签发的开通码。');
+}
+
+function validateActivationSource() {
+  return setFieldError(activationSource, activationSourceError, validateSourceValue(activationSource.value));
+}
+
+function validateActivationSlug() {
+  return setFieldError(activationSlug, activationSlugError, validateSlugValue(activationSlug.value));
+}
+
+function syncActivationPreview() {
+  if (!activationUrlPreview || !activationChecklist) return;
+  const slugVal = activationSlug.value.trim().toLowerCase();
+  const sourceVal = activationSource.value.trim();
+  const codeVal = activationCode.value.trim();
+  const hostSuffix = location.host ? '.' + location.host : '.localhost';
+  activationUrlPreview.textContent = `${location.protocol}//${slugVal || 'my-site'}${hostSuffix}`;
+
+  const codeValid = sessionIsAdmin || Boolean(codeVal);
+  const sourceValid = !validateSourceValue(sourceVal);
+  const slugValid = !validateSlugValue(slugVal);
+
+  const states = {
+    code: { show: !sessionIsAdmin, ok: codeValid, text: codeVal ? '已填写' : '待填写' },
+    source: { show: true, ok: sourceValid, text: sourceVal || '待填写' },
+    slug: { show: true, ok: slugValid, text: slugVal || '待填写' },
+  };
+  for (const li of activationChecklist.querySelectorAll('li[data-check]')) {
+    const item = states[li.dataset.check];
+    if (!item) continue;
+    li.hidden = !item.show;
+    li.dataset.valid = item.ok ? 'true' : 'false';
+    li.querySelector('[data-check-value]').textContent = item.text;
+  }
+  if (activationReadyBadge) {
+    const ready = codeValid && sourceValid && slugValid;
+    activationReadyBadge.hidden = false;
+    activationReadyBadge.textContent = ready ? '可登记' : '待完善';
+    activationReadyBadge.dataset.state = ready ? 'ready' : '';
+  }
+}
+
+activationCode.addEventListener('input', () => {
+  if (activationCodeError.textContent) validateActivationCode();
+  syncActivationPreview();
+});
+activationCode.addEventListener('blur', () => {
+  validateActivationCode();
+  syncActivationPreview();
+});
+activationSource.addEventListener('input', () => {
+  if (activationSourceError.textContent) validateActivationSource();
+  syncActivationPreview();
+});
+activationSource.addEventListener('blur', () => {
+  validateActivationSource();
+  syncActivationPreview();
+});
+activationSlug.addEventListener('input', () => {
+  if (activationSlugError.textContent) validateActivationSlug();
+  syncActivationPreview();
+});
+activationSlug.addEventListener('blur', () => {
+  validateActivationSlug();
+  syncActivationPreview();
+});
+
 activate.addEventListener('submit', async event => {
   event.preventDefault();
   if (!hasAccount()) return;
+  const codeOk = validateActivationCode();
+  const sourceOk = validateActivationSource();
+  const slugOk = validateActivationSlug();
+  if (!codeOk || !sourceOk || !slugOk) {
+    (!codeOk ? activationCode : !sourceOk ? activationSource : activationSlug).focus();
+    message(activationMessage, '请先修正标红字段。', true);
+    return;
+  }
   const signingSession = sessionIdentity();
   const adminRegistration = sessionIsAdmin;
-  const source = byId('activation-source').value.trim();
-  const slug = byId('activation-slug').value.trim().toLowerCase();
+  const source = activationSource.value.trim();
+  const slug = activationSlug.value.trim().toLowerCase();
   const data = { slug, source };
   const controls = [...activate.elements];
+  const submitBtn = byId('activate-submit');
   controls.forEach(control => { control.disabled = true; });
+  if (submitBtn) submitBtn.textContent = '登记中…';
   message(activationMessage, '正在登记站点…');
   try {
     if (!adminRegistration) {
@@ -781,6 +897,11 @@ activate.addEventListener('submit', async event => {
     if (sessionIdentity() !== signingSession) return;
     activationAttempt = undefined;
     activate.reset();
+    setFieldError(activationCode, activationCodeError, '');
+    setFieldError(activationSource, activationSourceError, '');
+    setFieldError(activationSlug, activationSlugError, '');
+    updateSlugCounter();
+    syncActivationPreview();
     byId('site-filter').value = '';
     byId('site-status-filter').value = '';
     history.replaceState(null, '', siteHref(site.slug));
@@ -804,6 +925,7 @@ activate.addEventListener('submit', async event => {
     message(activationMessage, messages[error.code] ?? fallback, true);
   } finally {
     controls.forEach(control => { control.disabled = false; });
+    if (submitBtn) submitBtn.textContent = '登记站点';
   }
 });
 
@@ -864,6 +986,11 @@ function clearSession() {
   siteEntries = [];
   activationAttempt = undefined;
   activate.reset();
+  setFieldError(activationCode, activationCodeError, '');
+  setFieldError(activationSource, activationSourceError, '');
+  setFieldError(activationSlug, activationSlugError, '');
+  updateSlugCounter();
+  syncActivationPreview();
   claimSite.reset();
   adminLoginForm.reset();
   showAdminPassword(false);

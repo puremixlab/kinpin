@@ -1,3 +1,5 @@
+import { bindCharCounter, bindTabGroup, formatSavedTime, graphemeCount, hasControlChars, setFieldError, validateSourceValue } from './form-kit.js';
+
 const states = {
   pending: '等待同步',
   syncing: '正在检查',
@@ -94,6 +96,30 @@ function setupSiteToken(panel, endpoint, { api, message, copySecret }, initialTo
   panel.hidden = false;
 }
 
+function setupSiteTabs(card, site) {
+  const { activate } = bindTabGroup({
+    container: card,
+    tabAttr: 'data-site-tab',
+    panelAttr: 'data-site-panel',
+    defaultTab: 'snapshots',
+    onSelect(next, options) {
+      if (options.user && location.pathname === '/console/sites') {
+        const params = new URLSearchParams(location.search);
+        if (params.get('site') === site.slug) {
+          if (next === 'snapshots') params.delete('tab');
+          else params.set('tab', next);
+          const query = params.toString();
+          history.replaceState(history.state, '', location.pathname + (query ? '?' + query : ''));
+        }
+      }
+      card.dispatchEvent(new CustomEvent('site:tab', { detail: { tab: next } }));
+    },
+  });
+
+  const initial = new URLSearchParams(location.search).get('tab');
+  activate(initial, { user: false });
+}
+
 export function renderSite(site, {
   api, message, copySecret, onUpdate, onDelete, canViewToken, initialToken,
 }) {
@@ -101,16 +127,25 @@ export function renderSite(site, {
   const snapshotTemplate = document.getElementById('snapshot-template');
   const part = name => card.querySelector(`[data-${name}]`);
   const endpoint = '/api/v1/sites/' + encodeURIComponent(site.slug);
+  setupSiteTabs(card, site);
   if (canViewToken) setupSiteToken(part('site-token-panel'), endpoint, { api, message, copySecret }, initialToken);
   const sync = part('sync');
   const syncFeedback = part('sync-feedback');
   const form = part('settings');
   const checkbox = part('enabled');
+  const gatewayState = part('gateway-state');
   const save = form.querySelector('button');
   const feedback = part('message');
   const infoForm = part('site-info');
   const nameInput = part('display-name');
+  const nameCounter = part('name-counter');
+  const nameError = part('name-error');
   const sourceInput = part('edit-source');
+  const sourceError = part('source-error');
+  const sourceWarning = part('source-warning');
+  const infoDirty = part('info-dirty');
+  const infoReset = part('info-reset');
+  const infoSave = part('info-save');
   const infoFeedback = part('info-message');
   const deleteButton = part('delete-site');
   const deleteFeedback = part('delete-message');
@@ -118,11 +153,36 @@ export function renderSite(site, {
   let renderedVersions;
   let infoRevision = 0;
 
+  const updateNameCounter = bindCharCounter(nameInput, nameCounter, 80);
+
+  function validateName() {
+    const value = nameInput.value.trim();
+    const err = (graphemeCount(value) > 80 || hasControlChars(value))
+      ? '显示名称最多 80 个字符，请去除控制字符。'
+      : '';
+    return setFieldError(nameInput, nameError, err);
+  }
+
+  function validateSource() {
+    return setFieldError(sourceInput, sourceError, validateSourceValue(sourceInput.value));
+  }
+
+  function syncInfoState() {
+    const nameChanged = nameInput.value.trim() !== (current.displayName ?? '');
+    const sourceChanged = sourceInput.value.trim() !== current.source;
+    const dirty = nameChanged || sourceChanged;
+    if (infoDirty) infoDirty.hidden = !dirty;
+    if (infoReset) infoReset.hidden = !dirty;
+    if (sourceWarning) sourceWarning.hidden = !sourceChanged || Boolean(sourceError.textContent);
+  }
+
   part('identifier').textContent = site.slug;
   nameInput.value = site.displayName ?? '';
   nameInput.placeholder = site.slug;
   sourceInput.value = site.source;
   checkbox.checked = Boolean(site.gateway?.enabled);
+  updateNameCounter();
+  syncInfoState();
 
   function renderSnapshots(entry) {
     const versions = entry.snapshots;
@@ -155,7 +215,15 @@ export function renderSite(site, {
     part('source-type').textContent = entry.source.endsWith('.eth') ? 'ENS 发布来源' : 'IPNS 发布来源';
     form.hidden = !entry.gateway;
     part('gateway-unavailable').hidden = Boolean(entry.gateway);
-    if (entry.gateway) showLink(part('gateway'), entry.gateway.url);
+    if (entry.gateway) {
+      showLink(part('gateway'), entry.gateway.url);
+      if (gatewayState) {
+        gatewayState.textContent = entry.gateway.enabled ? '已开启' : '未开启';
+        gatewayState.dataset.state = entry.gateway.enabled ? 'ready' : '';
+      }
+    }
+    updateNameCounter();
+    syncInfoState();
     showStatus(part('status'), entry.status);
     const [title, description] = readiness(entry);
     part('readiness-title').textContent = title;
@@ -177,6 +245,11 @@ export function renderSite(site, {
     part('current-path').textContent = entry.current?.path ?? '暂无';
     part('observed-row').hidden = !entry.observed || entry.observed === entry.current?.path;
     part('observed').textContent = entry.observed ?? '';
+    part('tab-snapshots-count').textContent = String(entry.snapshots.length);
+    const pendingComments = entry.commentCounts?.pending ?? 0;
+    const commentBadge = part('tab-comments-count');
+    commentBadge.textContent = String(pendingComments);
+    commentBadge.hidden = pendingComments <= 0;
     renderSnapshots(entry);
   }
 
@@ -218,8 +291,39 @@ export function renderSite(site, {
   }
 
   sync.addEventListener('click', () => check(true));
+  nameInput.addEventListener('input', () => {
+    if (nameError.textContent) validateName();
+    message(infoFeedback, '');
+    syncInfoState();
+  });
+  nameInput.addEventListener('blur', validateName);
+  sourceInput.addEventListener('input', () => {
+    if (sourceError.textContent) validateSource();
+    message(infoFeedback, '');
+    syncInfoState();
+  });
+  sourceInput.addEventListener('blur', () => {
+    validateSource();
+    syncInfoState();
+  });
+  infoReset?.addEventListener('click', () => {
+    nameInput.value = current.displayName ?? '';
+    sourceInput.value = current.source;
+    setFieldError(nameInput, nameError, '');
+    setFieldError(sourceInput, sourceError, '');
+    updateNameCounter();
+    syncInfoState();
+    message(infoFeedback, '已恢复当前保存的站点信息。');
+  });
   infoForm.addEventListener('submit', async event => {
     event.preventDefault();
+    const nameOk = validateName();
+    const sourceOk = validateSource();
+    if (!nameOk || !sourceOk) {
+      (!nameOk ? nameInput : sourceInput).focus();
+      message(infoFeedback, '请先修正标红字段。', true);
+      return;
+    }
     const name = nameInput.value.trim();
     const source = sourceInput.value.trim();
     const changes = {};
@@ -232,6 +336,7 @@ export function renderSite(site, {
     const previousSource = current.source;
     const controls = [...infoForm.elements];
     for (const control of controls) control.disabled = true;
+    infoSave.textContent = '保存中…';
     message(infoFeedback, '正在保存…');
     try {
       const { payload } = await api(endpoint + '/settings', { method: 'PUT', data: changes });
@@ -241,15 +346,18 @@ export function renderSite(site, {
       sourceInput.value = payload.source;
       update(payload);
       if (payload.source !== previousSource) {
-        message(infoFeedback, payload.commentsEnabled ? '已保存，正在核验新来源。请更新文章评论的嵌入代码。' : '已保存，正在核验新来源。');
+        message(infoFeedback, payload.commentsEnabled
+          ? `${formatSavedTime()} · 正在核验新来源，请同步更新评论嵌入代码。`
+          : `${formatSavedTime()} · 已保存，正在核验新来源。`);
         check(false);
       } else {
-        message(infoFeedback, '已保存站点信息。');
+        message(infoFeedback, `${formatSavedTime()} · 站点信息已更新。`);
       }
     } catch (error) {
       message(infoFeedback, settingsErrors[error.code] ?? error.message, true);
     } finally {
       for (const control of controls) control.disabled = false;
+      infoSave.textContent = '保存站点信息';
     }
   });
   deleteButton.addEventListener('click', async () => {

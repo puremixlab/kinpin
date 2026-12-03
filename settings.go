@@ -15,7 +15,7 @@ import (
 )
 
 //go:embed settings/home.css settings/home.js settings/assets
-//go:embed settings/home.html settings/index.html settings/brand.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js settings/brand.js settings/social-admin.js settings/comments-page.js settings/account.js
+//go:embed settings/home.html settings/index.html settings/brand.html settings/settings.css settings/console.css settings/settings.js settings/site.js settings/console.js settings/brand.js settings/social-admin.js settings/comments-page.js settings/account.js settings/form-kit.js
 var settingsAssets embed.FS
 
 var managementAssets = map[string]struct{ file, mediaType string }{
@@ -40,6 +40,7 @@ var managementAssets = map[string]struct{ file, mediaType string }{
 	"/social-admin.js":  {"social-admin.js", "text/javascript"},
 	"/comments-page.js": {"comments-page.js", "text/javascript"},
 	"/account.js":       {"account.js", "text/javascript"},
+	"/form-kit.js":      {"form-kit.js", "text/javascript"},
 }
 
 var publicMediaTypes = map[string]string{
