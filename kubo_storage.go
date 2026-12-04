@@ -259,7 +259,7 @@ func (k *kuboNode) checkStorageRoom(ctx context.Context, bytes int64) error {
 	return nil
 }
 
-func (k *kuboNode) importStagedSnapshot(ctx context.Context, version snapshot, archive *stagedSnapshot) error {
+func (k *kuboNode) importStagedSnapshot(ctx context.Context, version snapshot, archive *stagedSnapshot, pin bool) error {
 	if _, err := archive.file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -274,7 +274,11 @@ func (k *kuboNode) importStagedSnapshot(ctx context.Context, version snapshot, a
 	}
 	parts := header.Bytes()
 	body := io.MultiReader(bytes.NewReader(parts[:offset]), io.LimitReader(archive.file, archive.size), bytes.NewReader(parts[offset:]))
-	response, err := k.storageRPC(ctx, "dag/import", url.Values{"pin-roots": {"true"}}, body, form.FormDataContentType())
+	query := url.Values{"pin-roots": {strconv.FormatBool(pin)}}
+	if !pin {
+		query.Set("stats", "true")
+	}
+	response, err := k.storageRPC(ctx, "dag/import", query, body, form.FormDataContentType())
 	if err != nil {
 		return err
 	}
@@ -284,6 +288,7 @@ func (k *kuboNode) importStagedSnapshot(ctx context.Context, version snapshot, a
 			Cid         cid.Cid
 			PinErrorMsg string
 		}
+		Stats *struct{ BlockCount int64 }
 	}
 	reader := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
 	if err := reader.Decode(&result); err != nil {
@@ -295,13 +300,19 @@ func (k *kuboNode) importStagedSnapshot(ctx context.Context, version snapshot, a
 	if err := storageStreamError(response); err != nil {
 		return err
 	}
+	if !pin {
+		if result.Stats == nil || result.Stats.BlockCount == 0 {
+			return errors.New("Kubo did not confirm receiving the snapshot blocks")
+		}
+		return k.verifySnapshotIndex(ctx, version)
+	}
 	if result.Root.PinErrorMsg != "" {
 		return fmt.Errorf("Kubo could not pin snapshot: %s", result.Root.PinErrorMsg)
 	}
 	if storageRootKey(result.Root.Cid.String()) != storageRootKey(version.CID) {
 		return errors.New("Kubo did not confirm the imported root")
 	}
-	return k.verifySnapshotIndex(ctx, version)
+	return nil
 }
 
 type storageRPCError struct {

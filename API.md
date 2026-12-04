@@ -215,7 +215,7 @@ Content-Type: application/json
 
 站点额度和容量均可设为 0。容量输入单位为字节。表单应把读取时得到的 `storageEnforcementConfigured` 用于提示配置状态。关闭 `legacyCodeIssuanceEnabled` 后，签发接口返回 `410 activation_code_issuance_disabled`。已签发的有效开通码继续按原规则兑换。
 
-账号存储限制使用单独的私有 Kubo 暂存节点。服务配置提供 `KINPIN_STORAGE_STAGE_RPC`、`KINPIN_STORAGE_MAX_REPO_BYTES`、可选的 `KINPIN_STORAGE_MAX_TRANSFER_BYTES`（默认 64 MiB）及 `KINPIN_STORAGE_SCRATCH_DIR`。暂存节点需能读取发布源，并使用自身受限的存储卷。主节点检查实际仓库大小和导入预计空间。配置缺失时，受容量管理的账号会收到 `storage_quota_unavailable`。[Kubo RPC](https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-dag-import)
+账号存储限制使用单独的私有 Kubo 暂存节点。服务配置提供 `KINPIN_STORAGE_STAGE_RPC`、`KINPIN_STORAGE_MAX_REPO_BYTES`、可选的 `KINPIN_STORAGE_MAX_TRANSFER_BYTES`（默认 64 MiB）及 `KINPIN_STORAGE_SCRATCH_DIR`。暂存节点需能读取发布源，并使用自身受限的存储卷。配置完成后，所有站点的同步都会检查主节点的实际仓库大小和预计导入空间。设置账号上限的站点同时检查账号容量。配置缺失时，受容量管理的账号会收到 `storage_quota_unavailable`。[Kubo RPC](https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-dag-import)
 
 当前管理页面可围绕试点名单、额度、用量和同步结果接入。额度模板与快照清理在方案的后续功能中。
 

@@ -104,6 +104,10 @@ func (t *tracker) check(parent context.Context, entry site) {
 			err = t.node.pinAndVerify(ctx, candidate)
 		} else {
 			err = t.pinWithStorageQuota(ctx, node, entry, candidate)
+			if err == nil && entry.quotaAccount() != "" {
+				// Quota admission and the new live snapshot were saved in the same transaction.
+				return
+			}
 		}
 		if err == nil {
 			candidate.VerifiedAt = time.Now().UTC()
@@ -137,21 +141,27 @@ type meteredStorageNode interface {
 	measureLocalStorage(context.Context, string) (blockManifest, error)
 	stageSnapshot(context.Context, snapshot) (*stagedSnapshot, error)
 	checkStorageRoom(context.Context, int64) error
-	importStagedSnapshot(context.Context, snapshot, *stagedSnapshot) error
+	importStagedSnapshot(context.Context, snapshot, *stagedSnapshot, bool) error
 	storageRootPinned(context.Context, string) (bool, error)
 }
 
 func (t *tracker) storageForSync(ctx context.Context, entry site) (meteredStorageNode, error) {
+	node, _ := t.node.(meteredStorageNode)
+	if node != nil && !node.storageReady() {
+		node = nil
+	}
 	owner := entry.quotaAccount()
 	if owner == "" {
-		return nil, nil
+		return node, nil
 	}
 	activation, err := t.store.activationForAccount(owner)
-	if err != nil || activation.StorageLimitBytes == nil {
+	if err != nil {
 		return nil, err
 	}
-	node, ok := t.node.(meteredStorageNode)
-	if !ok || !node.storageReady() {
+	if activation.StorageLimitBytes == nil {
+		return node, nil
+	}
+	if node == nil {
 		return nil, errStorageUnavailable
 	}
 	if activation.Storage.AccountingPending {
@@ -182,14 +192,32 @@ func (t *tracker) pinWithStorageQuota(ctx context.Context, node meteredStorageNo
 		return err
 	}
 	root := storageRootKey(candidate.CID)
-	if err := t.store.reserveSnapshotStorage(entry, entry.quotaAccount(), root, archive.blocks); err != nil {
+	owner := entry.quotaAccount()
+	if owner != "" {
+		if err := t.store.reserveSnapshotStorage(entry, owner, root, archive.blocks); err != nil {
+			return err
+		}
+	}
+	if err := node.importStagedSnapshot(ctx, candidate, archive, false); err != nil {
+		if owner != "" {
+			return errors.Join(err, t.store.finishStorageRoot(root, false))
+		}
 		return err
 	}
-	// The reservation is durable before Kubo is changed. The next scan resolves ambiguous imports.
-	if err := node.importStagedSnapshot(ctx, candidate, archive); err != nil {
+	if owner != "" {
+		candidate.VerifiedAt = time.Now().UTC()
+		if err := t.store.recordVerifiedStoragePin(entry, candidate); err != nil {
+			return err
+		}
+	}
+	// Only the verified archive can be pinned. The durable intent makes an interrupted pin recoverable.
+	if err := node.importStagedSnapshot(ctx, candidate, archive, true); err != nil {
 		return err
 	}
-	return t.store.finishStorageRoot(root, true)
+	if owner != "" {
+		return t.store.finishStorageRoot(root, true)
+	}
+	return nil
 }
 
 func (t *tracker) reconcileStorage(ctx context.Context) {
@@ -203,14 +231,18 @@ func (t *tracker) reconcileStorage(ctx context.Context) {
 		return
 	}
 	for _, root := range roots {
-		check, cancel := context.WithTimeout(ctx, min(t.timeout, 5*time.Second))
-		pinned, err := node.storageRootPinned(check, root)
-		cancel()
+		var pinned bool
+		var err error
+		if root.Verified {
+			check, cancel := context.WithTimeout(ctx, min(t.timeout, 5*time.Second))
+			pinned, err = node.storageRootPinned(check, root.CID)
+			cancel()
+		}
 		if err == nil {
-			err = t.store.finishStorageRoot(root, pinned)
+			err = t.store.finishStorageRoot(root.CID, pinned)
 		}
 		if err != nil {
-			log.Printf("recover storage reservation %s: %v", root, err)
+			log.Printf("recover storage reservation %s: %v", root.CID, err)
 		}
 	}
 }

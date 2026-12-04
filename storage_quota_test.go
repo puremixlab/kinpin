@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -53,6 +54,10 @@ func TestStorageLedgerSharesBlocksAndSurvivesSiteDeletion(t *testing.T) {
 	if err := reserve("over", blockManifest{"b": 2, "c": 4}); !errors.Is(err, errStorageQuota) {
 		t.Fatalf("expected the pending reservation to count toward the limit: %v", err)
 	}
+	validated := snapshot{ID: "first", CID: "one", Path: "/ipfs/one", VerifiedAt: time.Now().UTC()}
+	if err := store.recordVerifiedStoragePin(entry, validated); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.finishStorageRoot("one", true); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +67,7 @@ func TestStorageLedgerSharesBlocksAndSurvivesSiteDeletion(t *testing.T) {
 	check(10, 3)
 	reopened := openTestSiteStore(t, path)
 	pending, err := reopened.pendingStorageRoots()
-	if err != nil || len(pending) != 1 || pending[0] != "two" {
+	if err != nil || len(pending) != 1 || pending[0].CID != "two" || pending[0].Verified {
 		t.Fatalf("lost the pending import across reopen: %v %v", pending, err)
 	}
 	if err := reopened.finishStorageRoot("two", false); err != nil {
@@ -199,6 +204,26 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 	if err != nil || siteView.UsedBytes != usedBoth || len(siteView.Snapshots) != 2 {
 		t.Fatalf("unexpected per-site storage response: %+v %v", siteView, err)
 	}
+	otherGateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("non-HTML fixture"))
+	}))
+	defer otherGateway.Close()
+	badGateway, _ := url.Parse(otherGateway.URL)
+	node.gatewayURL = badGateway
+	node.next = makeSnapshot(rootC)
+	tracker.check(ctx, entry)
+	entry, _ = data.get(entry.Slug)
+	if entry.ActiveID != makeSnapshot(rootB).ID || entry.LastError == "" {
+		t.Fatalf("an index that failed gateway validation changed the live snapshot: %+v", entry)
+	}
+	missingPin(rootC)
+	tracker.reconcileStorage(ctx)
+	afterInvalid, err := data.activationForAccount(owner)
+	if err != nil || afterInvalid.Storage.UsedBytes != usedBoth || afterInvalid.Storage.ReservedBytes != 0 {
+		t.Fatalf("gateway verification failure changed usage: %+v %v", afterInvalid.Storage, err)
+	}
+	node.gatewayURL = gw
 	node.storage.transferBytes = 1
 	check(rootC, "storage_transfer_limit")
 	missingPin(rootC)
@@ -209,6 +234,17 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 	if entry.ActiveID != makeSnapshot(rootB).ID {
 		t.Fatal("global disk admission replaced the active version")
 	}
+
+	unowned, _, err := data.add("unowned", "example.eth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker.check(ctx, unowned)
+	unowned, _ = data.get("unowned")
+	if unowned.LastErrorCode != "storage_node_capacity" || unowned.ActiveID != "" {
+		t.Fatalf("a site without an owner bypassed node capacity: %+v", unowned)
+	}
+	missingPin(rootC)
 
 	another := loginIdentity{walletProvider, "0x0000000000000000000000000000000000004322"}
 	if err := data.ensureAccount(another); err != nil {
@@ -226,8 +262,23 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 		t.Fatal(err)
 	}
 	tracker.reconcileStorage(ctx)
+	unverified, err := data.activationForAccount(otherID)
+	if err != nil || unverified.Storage.UsedBytes != 0 || unverified.Storage.ReservedBytes != 0 {
+		t.Fatalf("a pin belonging to another account billed an unverified reservation: %+v %v", unverified.Storage, err)
+	}
+	if err := data.reserveSnapshotStorage(otherSite, otherID, storageRootKey(rootA), blocksA); err != nil {
+		t.Fatal(err)
+	}
+	recovering := makeSnapshot(rootA)
+	recovering.VerifiedAt = time.Now().UTC()
+	if err := data.recordVerifiedStoragePin(otherSite, recovering); err != nil {
+		t.Fatal(err)
+	}
+	tracker.reconcileStorage(ctx)
 	afterRecovery, err := data.activationForAccount(otherID)
-	if err != nil || afterRecovery.Storage.UsedBytes != used || afterRecovery.Storage.ReservedBytes != 0 {
-		t.Fatalf("a retained root should count independently after recovery: %+v %v", afterRecovery.Storage, err)
+	recoveredSite, _ := data.get(otherSite.Slug)
+	if err != nil || afterRecovery.Storage.UsedBytes != used || afterRecovery.Storage.ReservedBytes != 0 ||
+		recoveredSite.ActiveID != recovering.ID || len(recoveredSite.Snapshots) != 1 {
+		t.Fatalf("could not recover a verified pin and its snapshot: %+v %+v %v", afterRecovery.Storage, recoveredSite, err)
 	}
 }

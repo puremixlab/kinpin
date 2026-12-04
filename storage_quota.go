@@ -21,6 +21,13 @@ const storageQuotaSchema = `
 		PRIMARY KEY (account_id, cid)
 	) WITHOUT ROWID;
 	CREATE INDEX IF NOT EXISTS storage_pending_roots ON account_storage_roots(state, cid);
+	CREATE TABLE IF NOT EXISTS storage_pin_intents (
+		cid TEXT PRIMARY KEY NOT NULL,
+		slug TEXT NOT NULL,
+		revision TEXT NOT NULL,
+		snapshot BLOB NOT NULL,
+		ens_target TEXT NOT NULL
+	) WITHOUT ROWID;
 `
 
 const (
@@ -213,29 +220,37 @@ func (s *siteStore) reserveSnapshotStorage(entry site, owner, root string, block
 		return err
 	}
 	defer tx.Rollback()
+	var pinInProgress bool
+	if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM storage_pin_intents WHERE cid = ?)", root).Scan(&pinInProgress); err != nil {
+		return err
+	}
+	if pinInProgress {
+		return errStorageAccounting
+	}
 	activation, err := s.activationForAccountLocked(tx.QueryRow, owner)
 	if err != nil {
 		return err
 	}
-	roots, err := s.storageRootsLocked(tx.Query, owner)
-	if err != nil {
-		return err
-	}
-	used, reserved, pending := storageUnion(roots)
-	if pending {
-		return errStorageAccounting
-	}
-	var added int64
-	for key, size := range blocks {
-		_, alreadyUsed := used[key]
-		_, alreadyReserved := reserved[key]
-		if !alreadyUsed && !alreadyReserved {
-			added += size
+	if limit := activation.StorageLimitBytes; limit != nil {
+		roots, err := s.storageRootsLocked(tx.Query, owner)
+		if err != nil {
+			return err
 		}
-	}
-	if limit := activation.StorageLimitBytes; limit != nil && added > 0 &&
-		added > max(*limit-blockBytes(used)-blockBytes(reserved), 0) {
-		return errStorageQuota
+		used, reserved, pending := storageUnion(roots)
+		if pending {
+			return errStorageAccounting
+		}
+		var added int64
+		for key, size := range blocks {
+			_, alreadyUsed := used[key]
+			_, alreadyReserved := reserved[key]
+			if !alreadyUsed && !alreadyReserved {
+				added += size
+			}
+		}
+		if added > max(*limit-blockBytes(used)-blockBytes(reserved), 0) {
+			return errStorageQuota
+		}
 	}
 	if err := writeStorageManifest(tx, owner, root, blocks, storageReserved); err != nil {
 		return err
@@ -243,18 +258,41 @@ func (s *siteStore) reserveSnapshotStorage(entry site, owner, root string, block
 	return tx.Commit()
 }
 
-func (s *siteStore) pendingStorageRoots() ([]string, error) {
+func (s *siteStore) recordVerifiedStoragePin(entry site, version snapshot) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.sites[entry.Slug]
+	if !exists || current.SourceRevision != entry.SourceRevision || current.quotaAccount() != entry.quotaAccount() {
+		return errStorageSiteChanged
+	}
+	body, err := json.Marshal(version)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO storage_pin_intents (cid, slug, revision, snapshot, ens_target) VALUES (?, ?, ?, ?, ?)`,
+		storageRootKey(version.CID), entry.Slug, entry.SourceRevision, body, version.ensTarget)
+	return err
+}
+
+type pendingStorageRoot struct {
+	CID      string
+	Verified bool
+}
+
+func (s *siteStore) pendingStorageRoots() ([]pendingStorageRoot, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query("SELECT DISTINCT cid FROM account_storage_roots WHERE state = ? ORDER BY cid", storageReserved)
+	rows, err := s.db.Query(`SELECT pending.cid, EXISTS (SELECT 1 FROM storage_pin_intents i WHERE i.cid = pending.cid)
+		FROM (SELECT cid FROM account_storage_roots WHERE state = ? UNION SELECT cid FROM storage_pin_intents) pending
+		ORDER BY pending.cid`, storageReserved)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var roots []string
+	var roots []pendingStorageRoot
 	for rows.Next() {
-		var root string
-		if err := rows.Scan(&root); err != nil {
+		var root pendingStorageRoot
+		if err := rows.Scan(&root.CID, &root.Verified); err != nil {
 			return nil, err
 		}
 		roots = append(roots, root)
@@ -265,23 +303,60 @@ func (s *siteStore) pendingStorageRoots() ([]string, error) {
 func (s *siteStore) finishStorageRoot(root string, pinned bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if pinned {
-		_, err := s.db.Exec("UPDATE account_storage_roots SET state = ? WHERE cid = ? AND state = ?", storageRetained, root, storageReserved)
-		return err
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("DELETE FROM account_storage_roots WHERE cid = ? AND state = ?", root, storageReserved); err != nil {
+
+	var saved *site
+	var slug, revision, ensTarget string
+	var body []byte
+	err = tx.QueryRow("SELECT slug, revision, snapshot, ens_target FROM storage_pin_intents WHERE cid = ?", root).
+		Scan(&slug, &revision, &body, &ensTarget)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM storage_manifests WHERE cid = ?
-		AND NOT EXISTS (SELECT 1 FROM account_storage_roots WHERE cid = ?)`, root, root); err != nil {
+	if pinned && err == nil {
+		if _, err := tx.Exec("UPDATE account_storage_roots SET state = ? WHERE cid = ? AND state = ?", storageRetained, root, storageReserved); err != nil {
+			return err
+		}
+		if existing, ok := s.sites[slug]; ok && existing.SourceRevision == revision {
+			var version snapshot
+			if err := json.Unmarshal(body, &version); err != nil {
+				return err
+			}
+			current := copySite(existing)
+			if _, exists := current.findSnapshot(version.ID); !exists {
+				current.Snapshots = append(current.Snapshots, version)
+			}
+			current.ActiveID, current.ActiveENSTarget = version.ID, ensTarget
+			current.Observed, current.LastChecked = version.Path, &version.VerifiedAt
+			current.LastError, current.LastErrorCode = "", ""
+			if err := saveSQLiteSite(tx.Exec, current); err != nil {
+				return err
+			}
+			saved = &current
+		}
+	} else {
+		if _, err := tx.Exec("DELETE FROM account_storage_roots WHERE cid = ? AND state = ?", root, storageReserved); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM storage_manifests WHERE cid = ?
+			AND NOT EXISTS (SELECT 1 FROM account_storage_roots WHERE cid = ?)`, root, root); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec("DELETE FROM storage_pin_intents WHERE cid = ?", root); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if saved != nil {
+		s.sites[slug] = *saved
+	}
+	return nil
 }
 
 func mergeStorageRoots(tx *sql.Tx, owner, previous string) error {
