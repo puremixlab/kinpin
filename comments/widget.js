@@ -6,18 +6,20 @@
 
   const messages = {
     zh: {
-      title: '评论', name: '昵称（选填）', namePlaceholder: '怎么称呼', body: '留言',
+      title: '评论', policy: '留言经站主审核后公开', name: '昵称（选填）', namePlaceholder: '怎么称呼', body: '留言',
       bodyPlaceholder: '写下你的想法…', submit: '发布评论', submitting: '正在提交…',
       anonymous: '读者', empty: '还没有评论，来写下第一条留言吧。', older: '加载更早的评论',
-      loading: '正在加载评论…', disabled: '这篇文章暂未开放评论。', loadError: '评论暂时无法加载。',
-      sent: '已收到留言，站主审核后会公开显示。', sendError: '留言暂未提交成功，可以重试。',
+      loading: '正在加载评论…', disabled: '这篇文章暂未开放评论。', loadError: '评论暂时无法加载，请稍后刷新。',
+      missingBody: '请先填写留言内容再发布。',
+      sent: '已收到留言，站主审核后会公开显示。', sendError: '留言暂未提交成功，请检查网络后重试。',
       busy: '留言较多，请稍后再试。',
     },
     en: {
-      title: 'Comments', name: 'Name (optional)', namePlaceholder: 'Your name', body: 'Comment',
+      title: 'Comments', policy: 'Moderated before publishing', name: 'Name (optional)', namePlaceholder: 'Your name', body: 'Comment',
       bodyPlaceholder: 'Share your thoughts…', submit: 'Post comment', submitting: 'Posting…',
       anonymous: 'Reader', empty: 'No comments yet. Be the first to reply.', older: 'Load older comments',
-      loading: 'Loading comments…', disabled: 'Comments are closed for this article.', loadError: 'Comments could not be loaded.',
+      loading: 'Loading comments…', disabled: 'Comments are closed for this article.', loadError: 'Comments could not be loaded. Refresh to retry.',
+      missingBody: 'Write a comment before posting.',
       sent: 'Comment received and awaiting review.', sendError: 'Your comment could not be sent. Try again.',
       busy: 'Comment intake is busy. Try again later.',
     },
@@ -69,11 +71,35 @@
     css.href = new URL('/comments.css', script.src).href;
     const header = element('header');
     header.className = 'kc-header';
+    const titleGroup = element('div');
+    titleGroup.className = 'kc-title-group';
     const heading = element('h2', words.title);
     const countBadge = element('span');
     countBadge.className = 'kc-count';
     countBadge.hidden = true;
-    header.append(heading, countBadge);
+    titleGroup.append(heading, countBadge);
+    const policyNote = element('span', words.policy);
+    policyNote.className = 'kc-policy-note';
+    header.append(titleGroup, policyNote);
+
+    const skeletons = element('div');
+    skeletons.className = 'kc-skeletons';
+    skeletons.setAttribute('aria-label', words.loading);
+    for (let i = 0; i < 2; i++) {
+      const card = element('div');
+      card.className = 'kc-skeleton-card';
+      const av = element('span');
+      av.className = 'kc-skel-avatar';
+      const lines = element('div');
+      lines.className = 'kc-skel-lines';
+      const l1 = element('span');
+      l1.className = 'kc-skel-line kc-skel-line--short';
+      const l2 = element('span');
+      l2.className = 'kc-skel-line kc-skel-line--long';
+      lines.append(l1, l2);
+      card.append(av, lines);
+      skeletons.append(card);
+    }
 
     const list = element('ul');
     list.className = 'kc-list';
@@ -81,12 +107,14 @@
     more.type = 'button';
     more.className = 'kc-more';
     more.hidden = true;
-    const listStatus = element('p', words.loading);
+    const listStatus = element('p');
     listStatus.className = 'kc-status';
     listStatus.setAttribute('role', 'status');
+    listStatus.hidden = true;
 
     const form = element('form');
     form.className = 'kc-form';
+    form.noValidate = true;
     form.hidden = true;
     const name = element('input');
     name.type = 'text';
@@ -98,7 +126,12 @@
     body.maxLength = 800;
     body.rows = 4;
     body.placeholder = words.bodyPlaceholder;
-    const nameLabel = element('label', words.name);
+    const nameLabel = element('label');
+    nameLabel.className = 'kc-field';
+    const nameRow = element('span', words.name);
+    nameRow.className = 'kc-label-row';
+    nameLabel.append(nameRow, name);
+
     const bodyHead = element('div');
     bodyHead.className = 'kc-label-row';
     const bodyLabelText = element('span', words.body);
@@ -106,7 +139,7 @@
     charCount.className = 'kc-char-count';
     bodyHead.append(bodyLabelText, charCount);
     const bodyLabel = element('label');
-    nameLabel.append(name);
+    bodyLabel.className = 'kc-field';
     bodyLabel.append(bodyHead, body);
 
     const formFooter = element('div');
@@ -119,10 +152,19 @@
     sent.setAttribute('role', 'status');
     formFooter.append(submit, sent);
     form.append(nameLabel, bodyLabel, formFooter);
-    root.append(css, header, list, more, listStatus, form);
+    root.append(css, header, skeletons, list, more, listStatus, form);
 
     function syncCharCount() {
-      charCount.textContent = `${body.value.length}/800`;
+      const len = body.value.length;
+      charCount.textContent = `${len}/800`;
+      if (len >= 800) charCount.dataset.state = 'error';
+      else if (len >= 720) charCount.dataset.state = 'warn';
+      else delete charCount.dataset.state;
+      if (body.hasAttribute('aria-invalid') && body.value.trim()) {
+        body.removeAttribute('aria-invalid');
+        sent.textContent = '';
+        delete sent.dataset.tone;
+      }
     }
     body.addEventListener('input', syncCharCount);
 
@@ -131,18 +173,19 @@
     async function load() {
       more.disabled = true;
       if (!list.childElementCount) {
-        listStatus.textContent = words.loading;
-        listStatus.dataset.tone = 'loading';
+        skeletons.hidden = false;
+        listStatus.hidden = true;
       } else {
-        listStatus.textContent = '';
-        delete listStatus.dataset.tone;
+        more.dataset.state = 'loading';
       }
       const url = new URL(endpoint);
       if (cursor) url.searchParams.set('before', cursor);
       try {
         const response = await fetch(url, request);
+        skeletons.hidden = true;
         if (response.status === 404) {
-          form.hidden = more.hidden = true;
+          form.hidden = more.hidden = policyNote.hidden = true;
+          listStatus.hidden = false;
           listStatus.textContent = words.disabled;
           listStatus.dataset.tone = 'muted';
           return;
@@ -153,11 +196,11 @@
           const row = element('li');
           row.className = 'kc-item';
           const authorName = comment.name || words.anonymous;
-          const meta = element('div');
-          meta.className = 'kc-item-meta';
           const avatar = element('span', Array.from(authorName)[0]?.toUpperCase() || '?');
           avatar.className = 'kc-avatar';
           avatar.setAttribute('aria-hidden', 'true');
+          const head = element('div');
+          head.className = 'kc-item-head';
           const byline = element('strong', authorName);
           byline.className = 'kc-author';
           const time = element('time');
@@ -167,10 +210,10 @@
             time.dateTime = date.toISOString();
             time.textContent = date.toLocaleDateString();
           }
-          meta.append(avatar, byline, time);
+          head.append(byline, time);
           const contentEl = element('p', comment.body);
           contentEl.className = 'kc-body';
-          row.append(meta, contentEl);
+          row.append(avatar, head, contentEl);
           list.append(row);
         }
         if (list.childElementCount > 0) {
@@ -179,29 +222,43 @@
         }
         cursor = page.before || '';
         if (list.childElementCount) {
+          listStatus.hidden = true;
           listStatus.textContent = '';
           delete listStatus.dataset.tone;
         } else {
+          listStatus.hidden = false;
           listStatus.textContent = words.empty;
           listStatus.dataset.tone = 'empty';
         }
         more.hidden = !cursor;
         form.hidden = false;
       } catch {
+        skeletons.hidden = true;
+        listStatus.hidden = false;
         listStatus.textContent = words.loadError;
         listStatus.dataset.tone = 'error';
       } finally {
         more.disabled = false;
+        delete more.dataset.state;
       }
     }
 
     more.addEventListener('click', load);
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (submit.disabled) return;
       const content = body.value.trim();
       const nickname = name.value.trim();
-      if (!content || submit.disabled) return;
+      if (!content) {
+        body.setAttribute('aria-invalid', 'true');
+        sent.textContent = words.missingBody;
+        sent.dataset.tone = 'error';
+        body.focus();
+        return;
+      }
+      body.removeAttribute('aria-invalid');
       submit.disabled = body.disabled = name.disabled = true;
+      submit.dataset.state = 'loading';
       submit.textContent = words.submitting;
       sent.textContent = '';
       delete sent.dataset.tone;
@@ -229,6 +286,7 @@
         sent.dataset.tone = 'error';
       } finally {
         submit.disabled = body.disabled = name.disabled = false;
+        delete submit.dataset.state;
         submit.textContent = words.submit;
       }
     });
