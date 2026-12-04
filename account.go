@@ -13,9 +13,11 @@ import (
 const accountSettingsPath = "/console/access"
 
 type accountView struct {
-	Wallet          string   `json:"wallet,omitempty"`
-	SocialProviders []string `json:"socialProviders"`
-	CurrentProvider string   `json:"currentProvider"`
+	AccountID       string             `json:"accountId,omitempty"`
+	Activation      *activationSummary `json:"activation,omitempty"`
+	Wallet          string             `json:"wallet,omitempty"`
+	SocialProviders []string           `json:"socialProviders"`
+	CurrentProvider string             `json:"currentProvider"`
 }
 
 type socialAccountLink struct {
@@ -76,9 +78,21 @@ func (s *hostingHandler) accountView(identity loginIdentity) accountView {
 
 func (s *hostingHandler) getAccount(w http.ResponseWriter, r *http.Request) {
 	access, ok := userAccountAccess(w, r)
-	if ok {
-		writeJSON(w, http.StatusOK, s.accountView(access.loginIdentity()))
+	if !ok {
+		return
 	}
+	id, ok := s.currentAccountID(w, access)
+	if !ok {
+		return
+	}
+	activation, err := s.store.activationForAccount(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read account activation")
+		return
+	}
+	view := s.accountView(access.loginIdentity())
+	view.AccountID, view.Activation = id, &activation
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (s *hostingHandler) issueAccountWalletChallenge(w http.ResponseWriter, r *http.Request) {

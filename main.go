@@ -28,6 +28,7 @@ type config struct {
 	sqliteFile       string
 	socialFile       string
 	rpcURL           *url.URL
+	storage          storageSyncConfig
 	gatewayURL       *url.URL
 	gatewayHost      string
 	swarmWebSocket   bool
@@ -69,6 +70,9 @@ func run(cfg config) error {
 		return err
 	}
 	defer store.Close()
+	if err := cfg.storage.prepareScratch(); err != nil {
+		return fmt.Errorf("prepare quota storage: %w", err)
+	}
 	cfg.siteTokenVault, err = openSecretVault(cfg.sqliteFile+".site-token.key", store.hasSavedSiteTokens())
 	if err != nil {
 		log.Printf("Site token viewing unavailable: %v", err)
@@ -89,7 +93,7 @@ func run(cfg config) error {
 	defer rpcTransport.CloseIdleConnections()
 
 	node := &kuboNode{
-		rpcURL: cfg.rpcURL, gatewayURL: cfg.gatewayURL, gatewayHost: cfg.gatewayHost,
+		rpcURL: cfg.rpcURL, gatewayURL: cfg.gatewayURL, gatewayHost: cfg.gatewayHost, storage: cfg.storage,
 		client: &http.Client{Transport: rpcTransport, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
@@ -228,6 +232,10 @@ func readConfig() (config, error) {
 		}
 	}
 	cfg.rpcURL, err = originEnv("KINPAGE_HOSTING_KUBO_RPC", "http://127.0.0.1:5001")
+	if err != nil {
+		return config{}, err
+	}
+	cfg.storage, err = readStorageSyncConfig(cfg.rpcURL, filepath.Dir(cfg.sqliteFile))
 	if err != nil {
 		return config{}, err
 	}

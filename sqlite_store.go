@@ -36,6 +36,10 @@ func openStore(dbFile, legacyFile string) (*siteStore, error) {
 		db.Close()
 		return nil, fmt.Errorf("initialize deleted-site activation log: %w", err)
 	}
+	if _, err := db.Exec(activationPolicySchema + storageQuotaSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("initialize activation policy: %w", err)
+	}
 	sites, err := readSQLiteSites(db.Query)
 	if err != nil {
 		db.Close()

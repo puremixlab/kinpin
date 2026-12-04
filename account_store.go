@@ -219,12 +219,25 @@ func (s *siteStore) mergeAccountsLocked(accountID, otherID string) error {
 	if _, err := tx.Exec("UPDATE account_identities SET account_id = ? WHERE account_id = ?", accountID, otherID); err != nil {
 		return err
 	}
+	if err := mergeActivationOverrides(tx, accountID, otherID); err != nil {
+		return err
+	}
+	if err := mergeStorageRoots(tx, accountID, otherID); err != nil {
+		return err
+	}
 	changedSites := make([]site, 0)
 	for _, entry := range s.sites {
-		if !slices.Contains(entry.AccountIDs, otherID) {
+		owner := entry.quotaAccount()
+		if owner != otherID && !slices.Contains(entry.AccountIDs, otherID) {
 			continue
 		}
-		entry = replaceSiteAccount(entry, otherID, accountID)
+		if owner == otherID {
+			owner = accountID
+		}
+		entry.QuotaAccountID = owner
+		if slices.Contains(entry.AccountIDs, otherID) {
+			entry = replaceSiteAccount(entry, otherID, accountID)
+		}
 		if err := saveSQLiteSite(tx.Exec, entry); err != nil {
 			return err
 		}
