@@ -399,9 +399,6 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errSelfServiceDisabled):
 		writeErrorCode(w, http.StatusForbidden, "self_service_disabled", err.Error())
 		return
-	case errors.Is(err, errAccountNotEligible):
-		writeErrorCode(w, http.StatusForbidden, "activation_not_eligible", err.Error())
-		return
 	case errors.Is(err, errSiteQuotaExceeded):
 		writeErrorCode(w, http.StatusConflict, "site_quota_exceeded", err.Error())
 		return

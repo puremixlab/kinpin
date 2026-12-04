@@ -26,13 +26,18 @@ export function activationReasonText(reason) {
   switch (reason) {
     case 'self_service_disabled':
       return '自助开通已暂停，仍可使用已签发的有效开通码或联系管理员。';
-    case 'activation_not_eligible':
-      return '当前账号尚未加入自助试点名单，请将账号编号提供给管理员开通，或使用有效开通码。';
     case 'site_quota_exceeded':
       return '已达到当前账号的站点名额上限，可删除不再使用的站点释放名额，或使用有效开通码。';
     default:
       return '当前暂不满足自助开通条件，可使用有效开通码或联系管理员。';
   }
+}
+
+export function activationStatusText({ canRegister, reason }) {
+  if (canRegister) return '自助开通可用';
+  if (reason === 'site_quota_exceeded') return '名额已满';
+  if (reason === 'self_service_disabled') return '自助已暂停';
+  return '自助开通暂不可用';
 }
 
 export const storageErrorMessages = Object.freeze({

@@ -1,4 +1,4 @@
-import { activationReasonText, formatExactBytes, storageSummaryMetrics } from './quota-kit.js';
+import { activationReasonText, activationStatusText, formatExactBytes, storageSummaryMetrics } from './quota-kit.js';
 
 export const socialNames = Object.freeze({ google: 'Google', github: 'GitHub' });
 
@@ -65,16 +65,8 @@ export function setupAccountMethods({ api, message, copySecret, sessionIdentity,
     const act = account.activation;
     if (!act) return;
     if (activationBadge) {
-      if (act.canRegister) {
-        activationBadge.textContent = '自助开通可用';
-        activationBadge.dataset.state = 'ready';
-      } else if (act.eligible) {
-        activationBadge.textContent = act.reason === 'site_quota_exceeded' ? '名额已满' : '自助已暂停';
-        activationBadge.dataset.state = 'degraded';
-      } else {
-        activationBadge.textContent = '未在试点名单';
-        activationBadge.dataset.state = '';
-      }
+      activationBadge.textContent = activationStatusText(act);
+      activationBadge.dataset.state = act.canRegister ? 'ready' : 'degraded';
     }
     sitesQuotaEl.textContent = `${act.usedSites ?? 0} / ${act.siteLimit ?? 0}`;
     sitesRemainingEl.textContent = `剩余 ${act.remainingSites ?? 0} 站`;

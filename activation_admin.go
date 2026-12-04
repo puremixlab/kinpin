@@ -69,24 +69,28 @@ func (s *hostingHandler) writeActivationPolicy(w http.ResponseWriter, policy act
 	}{policy, s.cfg.storage.configured()})
 }
 
+type activationOverrideView struct {
+	activationOverride
+	Eligible bool `json:"eligible"`
+}
+
 func (s *hostingHandler) manageActivationAccount(w http.ResponseWriter, r *http.Request) {
 	if !activationAdmin(w, r) {
 		return
 	}
 	var value *activationOverride
 	if r.Method == http.MethodPut {
-		var input struct {
-			Eligible          *bool  `json:"eligible"`
-			SiteLimit         *int   `json:"siteLimit"`
-			StorageLimitBytes *int64 `json:"storageLimitBytes"`
+		var input *struct {
+			activationOverride
+			Eligible *bool `json:"eligible"` // Accepted for compatibility with older clients.
 		}
-		if !readObject(w, r, &input) || input.Eligible == nil ||
+		if !readObject(w, r, &input) || input == nil ||
 			(input.SiteLimit != nil && (*input.SiteLimit < 0 || *input.SiteLimit > maxSiteLimit)) ||
 			!validStorageLimit(input.StorageLimitBytes) {
 			writeErrorCode(w, http.StatusBadRequest, "invalid_activation_account", "invalid account limits")
 			return
 		}
-		value = &activationOverride{*input.Eligible, input.SiteLimit, input.StorageLimitBytes}
+		value = &input.activationOverride
 	}
 	id := r.PathValue("accountId")
 	settings, err := s.store.activationAccount(id, value)
@@ -104,10 +108,10 @@ func (s *hostingHandler) manageActivationAccount(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		AccountID  string             `json:"accountId"`
-		Overrides  activationOverride `json:"overrides"`
-		Activation activationSummary  `json:"activation"`
-	}{id, settings, usage})
+		AccountID  string                 `json:"accountId"`
+		Overrides  activationOverrideView `json:"overrides"`
+		Activation activationSummary      `json:"activation"`
+	}{id, activationOverrideView{activationOverride: settings, Eligible: true}, usage})
 }
 
 func (s *hostingHandler) putActivationSiteOwner(w http.ResponseWriter, r *http.Request) {

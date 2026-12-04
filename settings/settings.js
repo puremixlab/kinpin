@@ -6,7 +6,7 @@ import { setupCommentsPage } from './comments-page.js';
 import { accountResult, setupAccountMethods, socialNames } from './account.js';
 import { bindCharCounter, bindTabGroup, setFieldError, validateSlugValue, validateSourceValue } from './form-kit.js';
 import { setupAdminActivation } from './admin-activation.js';
-import { activationReasonText } from './quota-kit.js';
+import { activationReasonText, activationStatusText } from './quota-kit.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -137,7 +137,7 @@ const adminActivation = setupAdminActivation({
 });
 
 const pageCopy = {
-  activateSignIn: ['开通站点', '登录后查看自助开通资格，或使用有效开通码登记站点。'],
+  activateSignIn: ['开通站点', '登录后可自助登记已发布的站点。'],
   activate: ['登记站点', ''],
   adminActivate: ['登记站点', ''],
   signIn: ['', '管理已固定站点与历史快照。'],
@@ -738,7 +738,7 @@ walletButton.addEventListener('click', async () => {
     token = session.token;
     walletAddress = session.address;
     enterSettings(entries, false);
-    if (consolePage() === 'activate') activationCode.focus();
+    if (consolePage() === 'activate') activationSource.focus();
     message(walletMessage, '');
   } catch (error) {
     message(walletMessage, error.message, true);
@@ -827,9 +827,7 @@ const updateSlugCounter = bindCharCounter(activationSlug, byId('activation-slug-
 
 function needsActivationCode() {
   if (sessionIsAdmin) return false;
-  if (useLegacyCode?.checked) return true;
-  if (!activationAccount?.activation) return true;
-  return !activationAccount.activation.canRegister;
+  return Boolean(useLegacyCode?.checked) || activationAccount?.activation?.canRegister === false;
 }
 
 function syncActivationCodeMode() {
@@ -843,8 +841,7 @@ function syncActivationCodeMode() {
     return;
   }
   if (summaryEl) summaryEl.hidden = false;
-  const canSelfService = Boolean(activationAccount?.activation?.canRegister);
-  if (legacyCodeToggleRow) legacyCodeToggleRow.hidden = !canSelfService;
+  if (legacyCodeToggleRow) legacyCodeToggleRow.hidden = activationAccount?.activation?.canRegister === false;
   const showCode = needsActivationCode();
   if (codeField) codeField.hidden = !showCode;
   activationCode.required = showCode;
@@ -871,19 +868,10 @@ function renderActivationAccountSummary() {
     activationUsedSitesEl.textContent = String(act.usedSites ?? 0);
     activationRemainingSitesEl.textContent = String(act.remainingSites ?? 0);
     activationSiteLimitEl.textContent = String(act.siteLimit ?? 0);
-    if (act.canRegister) {
-      activationEligibilityBadge.textContent = '自助开通可用';
-      activationEligibilityBadge.dataset.state = 'ready';
-      activationEligibilityNote.hidden = true;
-      activationEligibilityNote.textContent = '';
-    } else {
-      activationEligibilityBadge.textContent = act.eligible
-        ? (act.reason === 'site_quota_exceeded' ? '名额已满' : '自助已暂停')
-        : '未获试点资格';
-      activationEligibilityBadge.dataset.state = 'degraded';
-      activationEligibilityNote.hidden = false;
-      activationEligibilityNote.textContent = activationReasonText(act.reason);
-    }
+    activationEligibilityBadge.textContent = activationStatusText(act);
+    activationEligibilityBadge.dataset.state = act.canRegister ? 'ready' : 'degraded';
+    activationEligibilityNote.hidden = act.canRegister;
+    activationEligibilityNote.textContent = act.canRegister ? '' : activationReasonText(act.reason);
   }
   syncActivationCodeMode();
 }
@@ -907,7 +895,7 @@ async function loadActivationAccount({ force = false } = {}) {
     activationEligibilityBadge.textContent = '读取失败';
     activationEligibilityBadge.dataset.state = 'error';
     activationEligibilityNote.hidden = false;
-    activationEligibilityNote.textContent = error.message || '无法读取账号开通资格，可使用旧版开通码或刷新重试。';
+    activationEligibilityNote.textContent = error.message || '无法读取开通状态，请刷新重试。';
     syncActivationCodeMode();
   }
 }
@@ -1049,7 +1037,6 @@ activate.addEventListener('submit', async event => {
       slug_taken: '这个站点标识已被使用，请换一个再登记。',
       activation_used: '这个开通码已使用。可以用登记时的账号进入站点设置。',
       self_service_disabled: '自助开通已暂停，可使用有效旧码或联系管理员。',
-      activation_not_eligible: '当前账号尚未获得自助开通资格，请将账号编号提供给管理员或使用有效旧码。',
       site_quota_exceeded: '当前账号的站点名额已用完。',
       site_token_storage_unavailable: '站点令牌存储服务暂不可用，请稍后再试。',
       token_taken: '生成的令牌发生冲突，请再次登记。',

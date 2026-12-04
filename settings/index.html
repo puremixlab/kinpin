@@ -503,7 +503,7 @@
             <div class="list-heading">
               <div>
                 <h2 id="account-quota-title">账号编号与共享额度</h2>
-                <p class="hint">试点开通、站点名额与所有站点共享存储容量均按此账号计量。</p>
+                <p class="hint">站点名额和存储容量按账号计算。</p>
               </div>
               <span class="status" id="account-activation-badge">—</span>
             </div>
@@ -637,7 +637,7 @@
                   <label class="switch-row">
                     <span class="switch-copy">
                       <strong>开启账号自助开通</strong>
-                      <small class="hint">关闭后新自助登记将被暂停，已登记站点不受影响。</small>
+                      <small class="hint">开启后，所有登录账号都可在站点名额内自助登记。</small>
                     </span>
                     <input type="checkbox" role="switch" class="toggle-switch" id="policy-self-service">
                   </label>
@@ -673,8 +673,8 @@
               <section class="card" aria-labelledby="admin-account-override-title">
                 <div class="list-heading">
                   <div>
-                    <h2 id="admin-account-override-title">按账号编号管理资格与额度</h2>
-                    <p class="hint">输入站主提供的账号编号，设置试点资格与个别限额。</p>
+                    <h2 id="admin-account-override-title">按账号编号管理额度</h2>
+                    <p class="hint">输入站主的账号编号，查看用量并调整站点和存储上限。</p>
                   </div>
                 </div>
                 <form id="admin-account-lookup-form" class="account-lookup-row" autocomplete="off">
@@ -708,13 +708,6 @@
                   </div>
 
                   <form id="admin-account-override-form" class="admin-policy-form" autocomplete="off">
-                    <label class="switch-row">
-                      <span class="switch-copy">
-                        <strong>授予自助开通试点资格</strong>
-                        <small class="hint">允许该账号在自助开通开启时无需开通码直接登记站点。</small>
-                      </span>
-                      <input type="checkbox" role="switch" class="toggle-switch" id="override-eligible">
-                    </label>
                     <div class="admin-policy-fields">
                       <div class="field">
                         <label for="override-site-limit">个别站点限额</label>

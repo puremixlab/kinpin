@@ -50,7 +50,6 @@ export function setupAdminActivation({ api, message, onPolicyChange }) {
   const accountingBadge = document.getElementById('admin-account-accounting-badge');
 
   const overrideForm = document.getElementById('admin-account-override-form');
-  const eligibleInput = document.getElementById('override-eligible');
   const siteLimitInput = document.getElementById('override-site-limit');
   const storageLimitInput = document.getElementById('override-storage-limit');
   const storageLimitPreview = document.getElementById('override-storage-preview');
@@ -88,7 +87,6 @@ export function setupAdminActivation({ api, message, onPolicyChange }) {
     accountEditor.hidden = false;
     const overrides = data.overrides ?? {};
     const act = data.activation ?? {};
-    eligibleInput.checked = Boolean(overrides.eligible);
     siteLimitInput.value = overrides.siteLimit === null || overrides.siteLimit === undefined ? '' : String(overrides.siteLimit);
     storageLimitInput.value = overrides.storageLimitBytes === null || overrides.storageLimitBytes === undefined
       ? ''
@@ -207,13 +205,12 @@ export function setupAdminActivation({ api, message, onPolicyChange }) {
       const { payload } = await api('/api/v1/admin/activation/accounts/' + encodeURIComponent(currentAccountId), {
         method: 'PUT',
         data: {
-          eligible: eligibleInput.checked,
           siteLimit: siteParsed.value,
           storageLimitBytes: storageParsed.value,
         },
       });
       renderAccount(payload);
-      message(saveMessage, '已保存账号资格与额度。');
+      message(saveMessage, '已保存账号额度。');
     } catch (error) {
       message(saveMessage, error.code === 'account_not_found' ? '账号不存在。' : error.message, true);
     } finally {

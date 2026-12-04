@@ -23,7 +23,7 @@ func createQuotaTestSite(t *testing.T, store *siteStore, limit int64) (string, s
 	if err := store.setActivationPolicy(policy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.activationAccount(owner, &activationOverride{Eligible: true, StorageLimitBytes: &limit}); err != nil {
+	if _, err := store.activationAccount(owner, &activationOverride{StorageLimitBytes: &limit}); err != nil {
 		t.Fatal(err)
 	}
 	entry, _, err := store.registerSelfService("managed", "example.eth", wallet, storedSiteToken{"quota-test", "saved"})
@@ -167,7 +167,7 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 	check(rootA, "storage_quota_exceeded")
 	missingPin(rootA)
 	limit := int64(1 << 20)
-	if _, err := data.activationAccount(owner, &activationOverride{Eligible: true, StorageLimitBytes: &limit}); err != nil {
+	if _, err := data.activationAccount(owner, &activationOverride{StorageLimitBytes: &limit}); err != nil {
 		t.Fatal(err)
 	}
 	check(rootA, "")
@@ -179,7 +179,7 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 		t.Fatal(err)
 	}
 	used := blockBytes(blocksA)
-	if _, err := data.activationAccount(owner, &activationOverride{Eligible: true, StorageLimitBytes: &used}); err != nil {
+	if _, err := data.activationAccount(owner, &activationOverride{StorageLimitBytes: &used}); err != nil {
 		t.Fatal(err)
 	}
 	check(rootB, "storage_quota_exceeded")
@@ -187,7 +187,7 @@ func TestStorageQuotaWithKubo(t *testing.T) {
 	if entry.ActiveID != makeSnapshot(rootA).ID {
 		t.Fatal("an over-quota candidate replaced an existing verified version")
 	}
-	if _, err := data.activationAccount(owner, &activationOverride{Eligible: true, StorageLimitBytes: &limit}); err != nil {
+	if _, err := data.activationAccount(owner, &activationOverride{StorageLimitBytes: &limit}); err != nil {
 		t.Fatal(err)
 	}
 	check(rootB, "")

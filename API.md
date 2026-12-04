@@ -53,7 +53,7 @@ Telegram 向 `POST /api/v1/integrations/telegram/webhook/{slug}/{botId}` 投递�
 | 方法和路径 | 成功响应 | 功能 |
 | --- | --- | --- |
 | `GET /healthz` | `200`，`{"status":"ok"}` | 确认 HTTP 服务可达，无需令牌 |
-| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员、获准自助的账号或持有效开通码的已登录账号登记站点 |
+| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员、已有自助名额的登录账号，或持有效开通码的登录账号登记站点 |
 | `POST /api/v1/sites/activation-codes` | `201`，开通码和有效期 | 管理员签发一个开通码 |
 | `POST /api/v1/sites/wallet/challenge` | `200`，消息和验签凭据 | 获取一次性钱包登录挑战 |
 | `POST /api/v1/sites/wallet/verify` | `200`，地址和会话令牌 | 提交钱包签名 |
@@ -107,9 +107,7 @@ Content-Type: application/json
 
 ### 客户自助登记
 
-管理员可以在 `/admin` 签发开通码，也可以用管理员令牌调用 `POST /api/v1/sites/activation-codes`。请求体留空。成功响应包含 `code` 和 `expiresAt`。每个码可以登记一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
-
-客户在开通页用钱包或社交账号登录，填入开通码并登记。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。[打开开通页](https://pin.ethna.me/activate)
+自助开通默认开启。客户在开通页用钱包或社交账号登录，在名额内提交站点标识和发布来源。开通页会使用浏览器生成的安全随机数创建站点令牌。其他客户端也可自行生成令牌并提交。[打开开通页](https://pin.ethna.me/activate)
 
 ```http
 POST /api/v1/sites HTTP/1.1
@@ -117,12 +115,16 @@ Host: pin.ethna.me
 Authorization: Bearer <钱包会话令牌>
 Content-Type: application/json
 
-{"slug":"my-site","source":"example.eth","activationCode":"ka_<开通码>","token":"kp_<base64url>"}
+{"slug":"my-site","source":"example.eth","token":"kp_<base64url>"}
 ```
 
 `token` 用 32 个密码学随机字节生成，编码为无填充的 base64url，并加前缀 `kp_`。保存客户提交的令牌，之后使用 `Authorization: Bearer <token>`。API 返回站点对象，令牌摘要和开通记录留在服务端。
 
-首次成功登记会关联当前账号、返回 `201` 并消耗该码。在有效期内使用关联账号、相同的 `slug`、规范化来源和站点令牌重试会返回 `200`。已使用的码提交其他资料时返回 `409`，错误 `code` 为 `activation_used`。标识冲突返回 `slug_taken`，客户可以换一个标识重试。开通码无效或过期返回 `400` 和 `invalid_activation`。
+首次成功登记会关联当前账号并返回 `201`。使用同一账号、相同的 `slug`、规范化来源和站点令牌重试会返回 `200`。标识冲突返回 `slug_taken`，客户可以换一个标识重试。
+
+管理员可以在 `/admin` 签发旧版开通码，也可以用管理员令牌向 `POST /api/v1/sites/activation-codes` 发送空请求体。成功响应包含 `code` 和 `expiresAt`。每个码可开通一个站点，签发后 7 天内有效。服务端更换管理员令牌后，需要重新签发尚未使用的开通码。
+
+兑换旧码时在登记请求中加入 `activationCode`。首次成功登记消耗该码。在有效期内使用同一账号和原登记资料重试会返回 `200`。已使用的码提交其他资料时返回 `409 activation_used`。开通码无效或过期时返回 `400 invalid_activation`。
 
 ### 钱包登录与关联
 
@@ -163,7 +165,7 @@ Content-Type: application/json
 
 ### 站主
 
-`GET /api/v1/account` 同时返回 `accountId` 和 `activation`。账号编号可交给管理员加入试点名单。浏览器沿用现有登录和请求头。
+`GET /api/v1/account` 同时返回 `accountId` 和 `activation`。浏览器沿用现有登录和请求头。
 
 ```json
 {
@@ -185,7 +187,7 @@ Content-Type: application/json
 }
 ```
 
-`canRegister` 为 false 时，`reason` 可为 `self_service_disabled`、`activation_not_eligible` 或 `site_quota_exceeded`。首次获准后使用现有 `POST /api/v1/sites`，请求体包含 `slug`、`source` 和由表单生成的 `token`。自助请求省略 `activationCode`。首次登记成功返回 `201`，重复提交同一账号、规范化来源、标识及令牌返回 `200`。重试应复用原令牌。登记后进入站点详情，站点令牌仍从 `GET /api/v1/sites/{slug}/access` 获取。
+`canRegister` 表示账号当前可自助登记。值为 false 时，`reason` 可为 `self_service_disabled` 或 `site_quota_exceeded`。`eligible` 是旧版兼容字段，对已登录账号返回 true。登记后可从 `GET /api/v1/sites/{slug}/access` 获取站点令牌。
 
 `limitBytes: null` 表示账号尚未配置存储上限。历史快照待计量时，`accountingPending` 为 true，`usedBytes` 为已经完成计量的用量，`remainingBytes` 为 null。账号用量在各站点和保留快照之间按块去重，包含删站后仍保留的内容。
 
@@ -208,16 +210,14 @@ Content-Type: application/json
 | 接口 | 请求与响应 |
 | --- | --- |
 | `GET /api/v1/admin/activation` | 返回 `selfServiceEnabled`、`legacyCodeIssuanceEnabled`、`defaultSiteLimit`、`defaultStorageLimitBytes` 和只读的 `storageEnforcementConfigured` |
-| `PUT /api/v1/admin/activation` | 提交上述四个可写字段并返回更新后的设置。默认自助开启、旧码签发开启、1 个站点、存储上限暂为空。自助资格按试点名单判断，后台保存的开关优先 |
+| `PUT /api/v1/admin/activation` | 提交上述四个可写字段并返回更新后的设置。默认自助开启、旧码签发开启、1 个站点、存储上限暂为空。后台保存的开关优先 |
 | `GET /api/v1/admin/activation/accounts/{accountId}` | 返回 `accountId`、`overrides` 和计算后的 `activation` |
-| `PUT /api/v1/admin/activation/accounts/{accountId}` | 提交 `eligible`、`siteLimit`、`storageLimitBytes`。两个限额字段为 null 时继承全站默认值 |
+| `PUT /api/v1/admin/activation/accounts/{accountId}` | 提交 `siteLimit`、`storageLimitBytes`。两个限额字段为 null 时继承全站默认值。旧版请求的 `eligible` 字段可省略，对自助开通无影响 |
 | `PUT /api/v1/admin/activation/sites/{slug}` | 提交 `{"accountId":"..."}`，为待归属站点指定计费账号。已有归属冲突时返回 `409 quota_owner_conflict` |
 
 站点额度和容量均可设为 0。容量输入单位为字节。表单应把读取时得到的 `storageEnforcementConfigured` 用于提示配置状态。关闭 `legacyCodeIssuanceEnabled` 后，签发接口返回 `410 activation_code_issuance_disabled`。已签发的有效开通码继续按原规则兑换。
 
 账号存储限制使用单独的私有 Kubo 暂存节点。服务配置提供 `KINPIN_STORAGE_STAGE_RPC`、`KINPIN_STORAGE_MAX_REPO_BYTES`、可选的 `KINPIN_STORAGE_MAX_TRANSFER_BYTES`（默认 64 MiB）及 `KINPIN_STORAGE_SCRATCH_DIR`。暂存节点需能读取发布源，并使用自身受限的存储卷。配置完成后，所有站点的同步都会检查主节点的实际仓库大小和预计导入空间。设置账号上限的站点同时检查账号容量。配置缺失时，受容量管理的账号会收到 `storage_quota_unavailable`。[Kubo RPC](https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-dag-import)
-
-当前管理页面可围绕试点名单、额度、用量和同步结果接入。额度模板与快照清理在方案的后续功能中。
 
 ## 检查更新与读取状态
 

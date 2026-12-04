@@ -12,7 +12,6 @@ const maxStorageLimitBytes int64 = 1<<53 - 1
 
 var (
 	errSelfServiceDisabled = errors.New("self-service activation is paused")
-	errAccountNotEligible  = errors.New("this account is not enrolled for self-service activation")
 	errSiteQuotaExceeded   = errors.New("this account has reached its site limit")
 	errQuotaOwnerConflict  = errors.New("this site already has a quota owner")
 )
@@ -41,13 +40,12 @@ type activationPolicy struct {
 }
 
 type activationOverride struct {
-	Eligible          bool   `json:"eligible"`
 	SiteLimit         *int   `json:"siteLimit"`
 	StorageLimitBytes *int64 `json:"storageLimitBytes"`
 }
 
 type activationSummary struct {
-	Eligible          bool                `json:"eligible"`
+	Eligible          bool                `json:"eligible"` // Compatibility field for clients of the first release.
 	CanRegister       bool                `json:"canRegister"`
 	Reason            string              `json:"reason,omitempty"`
 	SiteLimit         int                 `json:"siteLimit"`
@@ -73,8 +71,8 @@ func readActivationPolicy(row func(string, ...any) *sql.Row) (activationPolicy, 
 
 func readActivationOverride(row func(string, ...any) *sql.Row, id string) (activationOverride, error) {
 	var settings activationOverride
-	err := row("SELECT eligible, sites, storage_bytes FROM activation_accounts WHERE account_id = ?", id).Scan(
-		&settings.Eligible, &settings.SiteLimit, &settings.StorageLimitBytes)
+	err := row("SELECT sites, storage_bytes FROM activation_accounts WHERE account_id = ?", id).Scan(
+		&settings.SiteLimit, &settings.StorageLimitBytes)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -82,10 +80,11 @@ func readActivationOverride(row func(string, ...any) *sql.Row, id string) (activ
 }
 
 func writeActivationOverride(exec func(string, ...any) (sql.Result, error), id string, value activationOverride) error {
+	// Keep the old column and preserve stored flags when updating existing databases.
 	_, err := exec(`INSERT INTO activation_accounts (account_id, eligible, sites, storage_bytes)
-		VALUES (?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET
-		eligible = excluded.eligible, sites = excluded.sites, storage_bytes = excluded.storage_bytes`,
-		id, value.Eligible, value.SiteLimit, value.StorageLimitBytes)
+		VALUES (?, 0, ?, ?) ON CONFLICT(account_id) DO UPDATE SET
+		sites = excluded.sites, storage_bytes = excluded.storage_bytes`,
+		id, value.SiteLimit, value.StorageLimitBytes)
 	return err
 }
 
@@ -134,11 +133,7 @@ func mergeActivationOverrides(tx *sql.Tx, id, otherID string) error {
 	if err != nil {
 		return err
 	}
-	if !first.Eligible && !second.Eligible && first.SiteLimit == nil && second.SiteLimit == nil &&
-		first.StorageLimitBytes == nil && second.StorageLimitBytes == nil {
-		return nil
-	}
-	merged := activationOverride{Eligible: first.Eligible || second.Eligible}
+	var merged activationOverride
 	if first.SiteLimit != nil || second.SiteLimit != nil {
 		current, incoming := policy.DefaultSiteLimit, policy.DefaultSiteLimit
 		if first.SiteLimit != nil {
@@ -163,8 +158,10 @@ func mergeActivationOverrides(tx *sql.Tx, id, otherID string) error {
 			merged.StorageLimitBytes = incoming
 		}
 	}
-	if err := writeActivationOverride(tx.Exec, id, merged); err != nil {
-		return err
+	if merged.SiteLimit != nil || merged.StorageLimitBytes != nil {
+		if err := writeActivationOverride(tx.Exec, id, merged); err != nil {
+			return err
+		}
 	}
 	_, err = tx.Exec("DELETE FROM activation_accounts WHERE account_id = ?", otherID)
 	return err
@@ -221,7 +218,7 @@ func (s *siteStore) activationForAccountLocked(row func(string, ...any) *sql.Row
 	if err != nil {
 		return activationSummary{}, err
 	}
-	result := activationSummary{Eligible: settings.Eligible, SiteLimit: policy.DefaultSiteLimit, StorageLimitBytes: policy.DefaultStorageLimitBytes}
+	result := activationSummary{Eligible: true, SiteLimit: policy.DefaultSiteLimit, StorageLimitBytes: policy.DefaultStorageLimitBytes}
 	if settings.SiteLimit != nil {
 		result.SiteLimit = *settings.SiteLimit
 	}
@@ -239,8 +236,6 @@ func (s *siteStore) activationForAccountLocked(row func(string, ...any) *sql.Row
 	switch {
 	case !policy.SelfServiceEnabled:
 		result.Reason = "self_service_disabled"
-	case !result.Eligible:
-		result.Reason = "activation_not_eligible"
 	case result.RemainingSites == 0:
 		result.Reason = "site_quota_exceeded"
 	default:
@@ -252,8 +247,11 @@ func (s *siteStore) activationForAccountLocked(row func(string, ...any) *sql.Row
 func (s *siteStore) registerSelfService(slug, source string, identity loginIdentity, token storedSiteToken) (site, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	accountID := s.identities[identity]
-	if current, exists := s.sites[slug]; exists && accountID != "" && current.QuotaAccountID == accountID &&
+	accountID, err := s.ensureAccountLocked(identity)
+	if err != nil {
+		return site{}, false, err
+	}
+	if current, exists := s.sites[slug]; exists && current.QuotaAccountID == accountID &&
 		current.ActivationID == "" && current.Source == source &&
 		subtle.ConstantTimeCompare([]byte(current.TokenHash), []byte(token.hash)) == 1 {
 		return copySite(current), false, nil
@@ -267,11 +265,8 @@ func (s *siteStore) registerSelfService(slug, source string, identity loginIdent
 	if err != nil {
 		return site{}, false, err
 	}
-	switch access.Reason {
-	case "self_service_disabled":
+	if access.Reason == "self_service_disabled" {
 		return site{}, false, errSelfServiceDisabled
-	case "activation_not_eligible":
-		return site{}, false, errAccountNotEligible
 	}
 	if reservedSiteSlug(slug) {
 		return site{}, false, errSlugReserved
