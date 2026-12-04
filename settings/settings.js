@@ -5,6 +5,8 @@ import { setupSocialEditor } from './social-admin.js';
 import { setupCommentsPage } from './comments-page.js';
 import { accountResult, setupAccountMethods, socialNames } from './account.js';
 import { bindCharCounter, bindTabGroup, setFieldError, validateSlugValue, validateSourceValue } from './form-kit.js';
+import { setupAdminActivation } from './admin-activation.js';
+import { activationReasonText } from './quota-kit.js';
 
 const THEME_KEY = 'kinpin-theme';
 function normalizeTheme(value) {
@@ -83,6 +85,8 @@ let walletAddress = '';
 let siteEntries = [];
 let sessionIsAdmin = false;
 let restoringSession = true;
+let activationAccount = null;
+let activationAccountSeq = 0;
 
 const serviceName = () => document.body.dataset.serviceName || 'Kinpin';
 const activeCookieRef = () => (consolePage() === 'admin' ? (adminRef || socialRef) : (socialRef || adminRef));
@@ -106,6 +110,7 @@ const commentsPage = setupCommentsPage({
 const accountMethods = setupAccountMethods({
   api,
   message,
+  copySecret,
   sessionIdentity: () => sessionIdentity(),
   enabledProviders: () => enabledSocial,
   linkWallet: feedback => getWalletSession(feedback, { link: true }),
@@ -116,9 +121,23 @@ const accountMethods = setupAccountMethods({
   },
   signOut: signOutSession,
 });
+const adminActivation = setupAdminActivation({
+  api,
+  message,
+  onPolicyChange(policy) {
+    const legacyStatus = byId('legacy-issuance-status');
+    if (legacyStatus) {
+      legacyStatus.hidden = Boolean(policy.legacyCodeIssuanceEnabled);
+      legacyStatus.textContent = policy.legacyCodeIssuanceEnabled
+        ? ''
+        : '旧版开通码签发已关闭；已签发且在有效期内的旧码仍可兑换。';
+    }
+    issueCode.disabled = !policy.legacyCodeIssuanceEnabled;
+  },
+});
 
 const pageCopy = {
-  activateSignIn: ['开通站点', '登录后填写开通码和发布来源。'],
+  activateSignIn: ['开通站点', '登录后查看自助开通资格，或使用有效开通码登记站点。'],
   activate: ['登记站点', ''],
   adminActivate: ['登记站点', ''],
   signIn: ['', '管理已固定站点与历史快照。'],
@@ -285,8 +304,8 @@ function showPage(focus = false, initialToken = '') {
   byId('page-heading').hidden = showLogin;
   byId('access-panel').hidden = !canRegister;
   activate.hidden = !canRegister;
-  byId('activation-code-field').hidden = sessionIsAdmin;
-  activationCode.required = !sessionIsAdmin;
+  if (canRegister && !sessionIsAdmin) loadActivationAccount();
+  syncActivationCodeMode();
   const identity = walletAddress || (socialProvider ? socialNames[socialProvider] + ' 账号'
     : sessionIsAdmin ? `管理员（${adminUser || 'admin'}）` : '');
   byId('activation-wallet').textContent = sessionIsAdmin ? '管理员登记' : identity;
@@ -319,6 +338,7 @@ function showPage(focus = false, initialToken = '') {
     byId('admin-ready-count').textContent = siteEntries.filter(site => site.current).length;
     const requestedTab = new URLSearchParams(location.search).get('tab');
     adminTabs.activate(requestedTab, { user: false });
+    adminActivation.load();
     brandEditor.load();
     socialEditor.load();
   }
@@ -328,7 +348,7 @@ function showPage(focus = false, initialToken = '') {
   if (site) {
     const card = renderSite(site, {
       api, message, copySecret,
-      canViewToken: hasAccount(), initialToken,
+      canViewToken: hasAccount(), initialToken, isAdmin: sessionIsAdmin,
       onUpdate(entry) {
         onSiteUpdate(entry);
         showCommentEmbed(card, entry);
@@ -779,6 +799,7 @@ const adminTabs = bindTabGroup({
       const query = params.toString();
       history.replaceState(history.state, '', location.pathname + (query ? '?' + query : ''));
     }
+    if (next === 'activation') adminActivation.load();
     if (next === 'brand') brandEditor.load();
     if (next === 'social') socialEditor.load();
   },
@@ -792,10 +813,115 @@ const activationSlugError = byId('activation-slug-error');
 const activationUrlPreview = byId('activation-url-preview');
 const activationReadyBadge = byId('activate-ready-badge');
 const activationChecklist = byId('activation-checklist');
+const activationAccountSummary = byId('activation-account-summary');
+const activationAccountIdEl = byId('activation-account-id');
+const copyActivationAccountIdBtn = byId('copy-activation-account-id');
+const activationEligibilityBadge = byId('activation-eligibility-badge');
+const activationUsedSitesEl = byId('activation-used-sites');
+const activationRemainingSitesEl = byId('activation-remaining-sites');
+const activationSiteLimitEl = byId('activation-site-limit');
+const activationEligibilityNote = byId('activation-eligibility-note');
+const legacyCodeToggleRow = byId('legacy-code-toggle-row');
+const useLegacyCode = byId('use-legacy-code');
 const updateSlugCounter = bindCharCounter(activationSlug, byId('activation-slug-counter'), 40);
 
+function needsActivationCode() {
+  if (sessionIsAdmin) return false;
+  if (useLegacyCode?.checked) return true;
+  if (!activationAccount?.activation) return true;
+  return !activationAccount.activation.canRegister;
+}
+
+function syncActivationCodeMode() {
+  const summaryEl = activationAccountSummary;
+  const codeField = byId('activation-code-field');
+  if (sessionIsAdmin) {
+    if (summaryEl) summaryEl.hidden = true;
+    if (legacyCodeToggleRow) legacyCodeToggleRow.hidden = true;
+    if (codeField) codeField.hidden = true;
+    activationCode.required = false;
+    return;
+  }
+  if (summaryEl) summaryEl.hidden = false;
+  const canSelfService = Boolean(activationAccount?.activation?.canRegister);
+  if (legacyCodeToggleRow) legacyCodeToggleRow.hidden = !canSelfService;
+  const showCode = needsActivationCode();
+  if (codeField) codeField.hidden = !showCode;
+  activationCode.required = showCode;
+  if (!showCode) setFieldError(activationCode, activationCodeError, '');
+  syncActivationPreview();
+}
+
+function renderActivationAccountSummary() {
+  if (!activationAccountSummary) return;
+  if (!activationAccount) {
+    activationAccountIdEl.textContent = '—';
+    activationEligibilityBadge.textContent = '正在检查…';
+    activationEligibilityBadge.dataset.state = '';
+    activationUsedSitesEl.textContent = '0';
+    activationRemainingSitesEl.textContent = '0';
+    activationSiteLimitEl.textContent = '0';
+    activationEligibilityNote.hidden = true;
+    syncActivationCodeMode();
+    return;
+  }
+  activationAccountIdEl.textContent = activationAccount.accountId || '—';
+  const act = activationAccount.activation;
+  if (act) {
+    activationUsedSitesEl.textContent = String(act.usedSites ?? 0);
+    activationRemainingSitesEl.textContent = String(act.remainingSites ?? 0);
+    activationSiteLimitEl.textContent = String(act.siteLimit ?? 0);
+    if (act.canRegister) {
+      activationEligibilityBadge.textContent = '自助开通可用';
+      activationEligibilityBadge.dataset.state = 'ready';
+      activationEligibilityNote.hidden = true;
+      activationEligibilityNote.textContent = '';
+    } else {
+      activationEligibilityBadge.textContent = act.eligible
+        ? (act.reason === 'site_quota_exceeded' ? '名额已满' : '自助已暂停')
+        : '未获试点资格';
+      activationEligibilityBadge.dataset.state = 'degraded';
+      activationEligibilityNote.hidden = false;
+      activationEligibilityNote.textContent = activationReasonText(act.reason);
+    }
+  }
+  syncActivationCodeMode();
+}
+
+async function loadActivationAccount({ force = false } = {}) {
+  if (sessionIsAdmin || !hasAccount()) return;
+  if (activationAccount && !force) {
+    renderActivationAccountSummary();
+    return;
+  }
+  const seq = ++activationAccountSeq;
+  const activeSession = sessionIdentity();
+  renderActivationAccountSummary();
+  try {
+    const { payload } = await api('/api/v1/account');
+    if (seq !== activationAccountSeq || activeSession !== sessionIdentity()) return;
+    activationAccount = payload;
+    renderActivationAccountSummary();
+  } catch (error) {
+    if (seq !== activationAccountSeq || activeSession !== sessionIdentity()) return;
+    activationEligibilityBadge.textContent = '读取失败';
+    activationEligibilityBadge.dataset.state = 'error';
+    activationEligibilityNote.hidden = false;
+    activationEligibilityNote.textContent = error.message || '无法读取账号开通资格，可使用旧版开通码或刷新重试。';
+    syncActivationCodeMode();
+  }
+}
+
+copyActivationAccountIdBtn?.addEventListener('click', () => {
+  if (!activationAccount?.accountId) return;
+  copySecret({ value: activationAccount.accountId }, activationMessage, copyActivationAccountIdBtn);
+});
+useLegacyCode?.addEventListener('change', () => {
+  syncActivationCodeMode();
+});
+
 function validateActivationCode() {
-  if (sessionIsAdmin) return setFieldError(activationCode, activationCodeError, '');
+  if (!needsActivationCode()) return setFieldError(activationCode, activationCodeError, '');
   const code = activationCode.value.trim();
   return setFieldError(activationCode, activationCodeError, code ? '' : '请输入管理员签发的开通码。');
 }
@@ -816,12 +942,13 @@ function syncActivationPreview() {
   const hostSuffix = location.host ? '.' + location.host : '.localhost';
   activationUrlPreview.textContent = `${location.protocol}//${slugVal || 'my-site'}${hostSuffix}`;
 
-  const codeValid = sessionIsAdmin || Boolean(codeVal);
+  const showCode = needsActivationCode();
+  const codeValid = !showCode || Boolean(codeVal);
   const sourceValid = !validateSourceValue(sourceVal);
   const slugValid = !validateSlugValue(slugVal);
 
   const states = {
-    code: { show: !sessionIsAdmin, ok: codeValid, text: codeVal ? '已填写' : '待填写' },
+    code: { show: showCode, ok: codeValid, text: codeVal ? '已填写' : '待填写' },
     source: { show: true, ok: sourceValid, text: sourceVal || '待填写' },
     slug: { show: true, ok: slugValid, text: slugVal || '待填写' },
   };
@@ -888,14 +1015,19 @@ activate.addEventListener('submit', async event => {
   message(activationMessage, '正在登记站点…');
   try {
     if (!adminRegistration) {
-      const code = activationCode.value.trim();
-      if (activationAttempt?.code !== code) activationAttempt = { code, siteToken: newSiteToken() };
-      data.activationCode = code;
+      const useCode = needsActivationCode();
+      const code = useCode ? activationCode.value.trim() : '';
+      if (!activationAttempt || activationAttempt.code !== code) {
+        activationAttempt = { code, siteToken: newSiteToken() };
+      }
+      if (useCode) data.activationCode = code;
       data.token = activationAttempt.siteToken;
     }
     const { payload: site } = await api('/api/v1/sites', { method: 'POST', data });
     if (sessionIdentity() !== signingSession) return;
     activationAttempt = undefined;
+    activationAccount = null;
+    if (useLegacyCode) useLegacyCode.checked = false;
     activate.reset();
     setFieldError(activationCode, activationCodeError, '');
     setFieldError(activationSource, activationSourceError, '');
@@ -916,6 +1048,10 @@ activate.addEventListener('submit', async event => {
       slug_reserved: '这个站点标识是系统保留词，请换一个再登记。',
       slug_taken: '这个站点标识已被使用，请换一个再登记。',
       activation_used: '这个开通码已使用。可以用登记时的账号进入站点设置。',
+      self_service_disabled: '自助开通已暂停，可使用有效旧码或联系管理员。',
+      activation_not_eligible: '当前账号尚未获得自助开通资格，请将账号编号提供给管理员或使用有效旧码。',
+      site_quota_exceeded: '当前账号的站点名额已用完。',
+      site_token_storage_unavailable: '站点令牌存储服务暂不可用，请稍后再试。',
       token_taken: '生成的令牌发生冲突，请再次登记。',
     };
     if (error.code === 'token_taken') activationAttempt = undefined;
@@ -970,7 +1106,9 @@ issueCode.addEventListener('click', async () => {
     issueResult.hidden = false;
     message(issueMessage, '已生成。');
   } catch (error) {
-    message(issueMessage, error.message, true);
+    message(issueMessage, error.code === 'activation_code_issuance_disabled'
+      ? '已关闭旧版开通码签发，请在「开通与额度」中调整。'
+      : error.message, true);
   } finally {
     issueCode.disabled = false;
   }
@@ -985,6 +1123,9 @@ function clearSession() {
   sessionIsAdmin = false;
   siteEntries = [];
   activationAttempt = undefined;
+  activationAccount = null;
+  ++activationAccountSeq;
+  if (useLegacyCode) useLegacyCode.checked = false;
   activate.reset();
   setFieldError(activationCode, activationCodeError, '');
   setFieldError(activationSource, activationSourceError, '');
@@ -994,6 +1135,7 @@ function clearSession() {
   claimSite.reset();
   adminLoginForm.reset();
   showAdminPassword(false);
+  adminActivation.reset();
   brandEditor.reset();
   socialEditor.reset();
   commentsPage.reset();

@@ -1,4 +1,5 @@
 import { bindCharCounter, bindTabGroup, formatSavedTime, graphemeCount, hasControlChars, setFieldError, validateSourceValue } from './form-kit.js';
+import { formatBytes, formatExactBytes, isStorageErrorCode, storageErrorMessages, storageSummaryMetrics } from './quota-kit.js';
 
 const states = {
   pending: '等待同步',
@@ -45,6 +46,12 @@ export function siteDisplayName(site) {
 }
 
 function readiness(site) {
+  if (isStorageErrorCode(site.lastErrorCode)) {
+    const reason = storageErrorMessages[site.lastErrorCode];
+    return site.current
+      ? ['同步受限 · 上一可用版本可访问', `${reason}，已保留上一可用版本的访问入口。`]
+      : ['同步受限', `${reason}，请处理容量限制或联系管理员后重试。`];
+  }
   if (site.status === 'degraded') {
     return ['旧版快照可访问', '最近一次检查未通过，可查看详情并重试。'];
   }
@@ -121,7 +128,7 @@ function setupSiteTabs(card, site) {
 }
 
 export function renderSite(site, {
-  api, message, copySecret, onUpdate, onDelete, canViewToken, initialToken,
+  api, message, copySecret, onUpdate, onDelete, canViewToken, initialToken, isAdmin = false,
 }) {
   const card = document.getElementById('site-template').content.firstElementChild.cloneNode(true);
   const snapshotTemplate = document.getElementById('snapshot-template');
@@ -152,6 +159,9 @@ export function renderSite(site, {
   let current = site;
   let renderedVersions;
   let infoRevision = 0;
+  let siteStorage = null;
+  let accountData = null;
+  let storageSequence = 0;
 
   const updateNameCounter = bindCharCounter(nameInput, nameCounter, 80);
 
@@ -184,19 +194,95 @@ export function renderSite(site, {
   updateNameCounter();
   syncInfoState();
 
+  function renderStoragePanel() {
+    const panel = part('site-storage-panel');
+    if (!panel) return;
+    const accountId = accountData?.accountId || current.quotaAccountId || '';
+    if (!accountId && !siteStorage) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    part('site-account-id').textContent = accountId || '未归属账号';
+    const acctStorage = accountData?.activation?.storage;
+    const metrics = acctStorage ? storageSummaryMetrics(acctStorage) : null;
+    const usedEl = part('account-used');
+    const reservedEl = part('account-reserved');
+    const remainingEl = part('account-remaining');
+    const siteUsedEl = part('site-used');
+    const accountingBadge = part('site-accounting-badge');
+
+    if (metrics) {
+      usedEl.textContent = metrics.usedText;
+      usedEl.title = formatExactBytes(metrics.used);
+      reservedEl.textContent = metrics.reservedText;
+      reservedEl.title = formatExactBytes(metrics.reserved);
+      remainingEl.textContent = metrics.remainingText;
+      remainingEl.title = metrics.remaining !== null ? formatExactBytes(metrics.remaining) : '';
+    } else {
+      usedEl.textContent = '—';
+      reservedEl.textContent = '—';
+      remainingEl.textContent = '—';
+    }
+    if (siteStorage) {
+      siteUsedEl.textContent = formatBytes(siteStorage.usedBytes);
+      siteUsedEl.title = formatExactBytes(siteStorage.usedBytes);
+    } else {
+      siteUsedEl.textContent = '—';
+    }
+    const pending = Boolean(siteStorage?.accountingPending) || Boolean(metrics?.pending);
+    accountingBadge.hidden = !pending;
+  }
+
+  async function loadStorageDetails() {
+    const seq = ++storageSequence;
+    try {
+      const [storageRes, accountRes] = await Promise.all([
+        api(endpoint + '/storage').catch(() => null),
+        !isAdmin ? api('/api/v1/account').catch(() => null) : Promise.resolve(null),
+      ]);
+      if (seq !== storageSequence || !card.isConnected) return;
+      if (storageRes?.payload) siteStorage = storageRes.payload;
+      if (accountRes?.payload) accountData = accountRes.payload;
+      renderStoragePanel();
+      renderedVersions = undefined;
+      renderSnapshots(current);
+    } catch {}
+  }
+
   function renderSnapshots(entry) {
     const versions = entry.snapshots;
-    const key = [entry.current?.id, ...versions.map(version => version.id)].join('/');
+    const storageKey = siteStorage?.snapshots?.map(s => `${s.id}:${s.bytes ?? 'p'}`).join(',') ?? '';
+    const key = [entry.current?.id, ...versions.map(version => version.id), storageKey].join('/');
     if (key === renderedVersions) return;
     renderedVersions = key;
     part('snapshot-count').textContent = versions.length ? `${versions.length} 个版本` : '';
     part('no-snapshots').hidden = versions.length > 0;
+    const sizeMap = new Map((siteStorage?.snapshots ?? []).map(item => [item.id, item.bytes]));
     part('snapshots').replaceChildren(...versions.slice().reverse().map(version => {
       const row = snapshotTemplate.content.firstElementChild.cloneNode(true);
       const code = row.querySelector('[data-version]');
       code.textContent = version.cid;
       code.title = version.path;
       row.querySelector('[data-active]').hidden = version.id !== entry.current?.id;
+      const bytesEl = row.querySelector('[data-snapshot-bytes]');
+      if (bytesEl) {
+        if (sizeMap.has(version.id)) {
+          const bytes = sizeMap.get(version.id);
+          bytesEl.hidden = false;
+          if (bytes === null || bytes === undefined) {
+            bytesEl.textContent = '用量核算中';
+            bytesEl.dataset.pending = 'true';
+            bytesEl.title = '';
+          } else {
+            bytesEl.textContent = formatBytes(bytes);
+            bytesEl.title = formatExactBytes(bytes);
+            delete bytesEl.dataset.pending;
+          }
+        } else {
+          bytesEl.hidden = true;
+        }
+      }
       showTime(row.querySelector('time'), version.verifiedAt);
       row.querySelector('[data-version-link]').href = version.url;
       return row;
@@ -228,6 +314,20 @@ export function renderSite(site, {
     const [title, description] = readiness(entry);
     part('readiness-title').textContent = title;
     part('readiness-text').textContent = description;
+    const storageAlert = part('storage-alert');
+    if (storageAlert) {
+      const showStorageAlert = isStorageErrorCode(entry.lastErrorCode);
+      storageAlert.hidden = !showStorageAlert;
+      if (showStorageAlert) {
+        part('storage-alert-title').textContent = storageErrorMessages[entry.lastErrorCode];
+        part('storage-alert-desc').textContent = entry.current
+          ? '新版本暂未生效，当前仍可访问上一可用版本。'
+          : '首次核验因容量或传输限制未完成，请处理后重试同步。';
+        const fallbackLink = part('storage-fallback-link');
+        fallbackLink.hidden = !entry.current;
+        if (entry.current) fallbackLink.href = entry.gateway?.url ?? entry.url;
+      }
+    }
     part('sync-error').hidden = !entry.lastError;
     part('last-error').textContent = entry.lastError ?? '';
     const open = part('open');
@@ -250,12 +350,14 @@ export function renderSite(site, {
     const commentBadge = part('tab-comments-count');
     commentBadge.textContent = String(pendingComments);
     commentBadge.hidden = pendingComments <= 0;
+    renderStoragePanel();
     renderSnapshots(entry);
   }
 
   function update(entry) {
     if (!card.isConnected) return;
     show(entry);
+    loadStorageDetails();
     onUpdate(entry);
   }
 
@@ -416,6 +518,7 @@ export function renderSite(site, {
   });
 
   show(site);
+  loadStorageDetails();
   if (site.status === 'pending' || site.status === 'syncing') queueMicrotask(() => check(false));
   return card;
 }

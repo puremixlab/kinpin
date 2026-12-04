@@ -1,3 +1,5 @@
+import { activationReasonText, formatExactBytes, storageSummaryMetrics } from './quota-kit.js';
+
 export const socialNames = Object.freeze({ google: 'Google', github: 'GitHub' });
 
 const providerNames = { wallet: '钱包', ...socialNames };
@@ -20,17 +22,94 @@ export function accountResult(code) {
   return Object.hasOwn(results, code) ? results[code] : '社交登录未完成，请重试。';
 }
 
-export function setupAccountMethods({ api, message, sessionIdentity, enabledProviders, linkWallet, onMerged, signOut }) {
+export function setupAccountMethods({ api, message, copySecret, sessionIdentity, enabledProviders, linkWallet, onMerged, signOut }) {
   const panel = document.getElementById('account-methods');
   const list = document.getElementById('account-method-list');
   const feedback = document.getElementById('account-method-message');
   const hint = document.getElementById('account-method-hint');
   const controls = [...panel.querySelectorAll('[data-link-identity]')];
+  const quotaCard = document.getElementById('account-quota-card');
+  const accountIdEl = document.getElementById('account-id-value');
+  const copyAccountIdBtn = document.getElementById('copy-account-id');
+  const copyAccountIdFeedback = document.getElementById('copy-account-id-feedback');
+  const activationBadge = document.getElementById('account-activation-badge');
+  const sitesQuotaEl = document.getElementById('account-sites-quota');
+  const sitesRemainingEl = document.getElementById('account-sites-remaining');
+  const accountingBadge = document.getElementById('account-accounting-badge');
+  const storageUsedEl = document.getElementById('account-storage-used');
+  const storageLimitEl = document.getElementById('account-storage-limit');
+  const storageReservedEl = document.getElementById('account-storage-reserved');
+  const storageRemainingEl = document.getElementById('account-storage-remaining');
+  const storageRemainingNoteEl = document.getElementById('account-storage-remaining-note');
+  const storageMeterEl = document.getElementById('account-storage-meter');
+  const storageUsedBar = document.getElementById('account-storage-used-bar');
+  const storageReservedBar = document.getElementById('account-storage-reserved-bar');
+  const activationReasonEl = document.getElementById('account-activation-reason');
   let account = null;
   let busy = false;
   let loadSequence = 0;
 
+  copyAccountIdBtn?.addEventListener('click', () => {
+    if (!account?.accountId) return;
+    copySecret?.({ value: account.accountId }, copyAccountIdFeedback, copyAccountIdBtn);
+  });
+
+  function renderQuota() {
+    if (!quotaCard) return;
+    if (!account?.accountId) {
+      quotaCard.hidden = true;
+      return;
+    }
+    quotaCard.hidden = false;
+    accountIdEl.textContent = account.accountId;
+    const act = account.activation;
+    if (!act) return;
+    if (activationBadge) {
+      if (act.canRegister) {
+        activationBadge.textContent = '自助开通可用';
+        activationBadge.dataset.state = 'ready';
+      } else if (act.eligible) {
+        activationBadge.textContent = act.reason === 'site_quota_exceeded' ? '名额已满' : '自助已暂停';
+        activationBadge.dataset.state = 'degraded';
+      } else {
+        activationBadge.textContent = '未在试点名单';
+        activationBadge.dataset.state = '';
+      }
+    }
+    sitesQuotaEl.textContent = `${act.usedSites ?? 0} / ${act.siteLimit ?? 0}`;
+    sitesRemainingEl.textContent = `剩余 ${act.remainingSites ?? 0} 站`;
+
+    const metrics = storageSummaryMetrics(act.storage);
+    accountingBadge.hidden = !metrics.pending;
+    storageUsedEl.textContent = metrics.usedText;
+    storageUsedEl.title = formatExactBytes(metrics.used);
+    storageLimitEl.textContent = metrics.hasLimit ? `上限 ${metrics.limitText}` : '上限 未限制';
+    storageLimitEl.title = metrics.hasLimit ? formatExactBytes(metrics.limit) : '';
+    storageReservedEl.textContent = metrics.reservedText;
+    storageReservedEl.title = formatExactBytes(metrics.reserved);
+    storageRemainingEl.textContent = metrics.remainingText;
+    storageRemainingEl.title = metrics.remaining !== null ? formatExactBytes(metrics.remaining) : '';
+    storageRemainingNoteEl.textContent = metrics.pending ? '部分快照用量核算中' : '按唯一块去重计量';
+
+    if (metrics.hasLimit && metrics.limit > 0) {
+      storageMeterEl.hidden = false;
+      storageUsedBar.style.width = `${metrics.usedPct}%`;
+      storageReservedBar.style.width = `${metrics.reservedPct}%`;
+    } else {
+      storageMeterEl.hidden = true;
+    }
+
+    if (!act.canRegister && act.reason) {
+      activationReasonEl.hidden = false;
+      activationReasonEl.textContent = activationReasonText(act.reason);
+    } else {
+      activationReasonEl.hidden = true;
+      activationReasonEl.textContent = '';
+    }
+  }
+
   function render() {
+    renderQuota();
     const providers = (account?.socialProviders ?? []).filter(provider => Object.hasOwn(socialNames, provider));
     const methods = account?.wallet ? ['wallet', ...providers] : providers;
     const lastMethod = methods.length === 1;
@@ -148,6 +227,7 @@ export function setupAccountMethods({ api, message, sessionIdentity, enabledProv
       account = null;
       busy = false;
       message(feedback, '');
+      if (copyAccountIdFeedback) message(copyAccountIdFeedback, '');
       render();
     },
   };

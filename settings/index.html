@@ -141,10 +141,39 @@
           </div>
           <span class="status" id="activate-ready-badge" hidden>待完善</span>
         </div>
-        <div class="field" id="activation-code-field">
+        <section class="quota-banner" id="activation-account-summary" aria-live="polite" hidden>
+          <div class="quota-banner-head">
+            <div class="quota-id-row">
+              <span class="hint">账号编号</span>
+              <code id="activation-account-id">—</code>
+              <button type="button" class="secondary compact" id="copy-activation-account-id" aria-label="复制账号编号">复制</button>
+            </div>
+            <span class="status" id="activation-eligibility-badge">正在检查…</span>
+          </div>
+          <div class="quota-banner-metrics">
+            <div class="quota-metric-inline">
+              <span class="hint">已用站点</span>
+              <strong id="activation-used-sites">0</strong>
+            </div>
+            <div class="quota-metric-inline">
+              <span class="hint">剩余名额</span>
+              <strong id="activation-remaining-sites">0</strong>
+            </div>
+            <div class="quota-metric-inline">
+              <span class="hint">站点上限</span>
+              <strong id="activation-site-limit">0</strong>
+            </div>
+          </div>
+          <p class="hint quota-banner-note" id="activation-eligibility-note" hidden></p>
+          <label class="legacy-code-toggle" id="legacy-code-toggle-row" hidden>
+            <input type="checkbox" id="use-legacy-code">
+            <span>使用已签发的旧版开通码兑换</span>
+          </label>
+        </section>
+        <div class="field" id="activation-code-field" hidden>
           <label for="activation-code">开通码 <span class="required-mark" aria-hidden="true">*</span></label>
-          <input id="activation-code" type="password" required maxlength="100" spellcheck="false" aria-describedby="activation-code-help activation-code-error">
-          <p class="hint" id="activation-code-help">管理员签发，一码一站点。</p>
+          <input id="activation-code" type="password" maxlength="100" spellcheck="false" aria-describedby="activation-code-help activation-code-error">
+          <p class="hint" id="activation-code-help">管理员签发的旧版开通码，有效期内可一码一站点。</p>
           <p class="field-error" id="activation-code-error" hidden></p>
         </div>
         <div class="field">
@@ -470,6 +499,53 @@
         </section>
 
         <section class="account-panel" id="account-panel" aria-label="账号设置" hidden>
+          <section class="card account-quota-card" id="account-quota-card" aria-labelledby="account-quota-title" hidden>
+            <div class="list-heading">
+              <div>
+                <h2 id="account-quota-title">账号编号与共享额度</h2>
+                <p class="hint">试点开通、站点名额与所有站点共享存储容量均按此账号计量。</p>
+              </div>
+              <span class="status" id="account-activation-badge">—</span>
+            </div>
+            <div class="account-id-box">
+              <span class="hint">账号编号</span>
+              <code id="account-id-value">—</code>
+              <button type="button" class="secondary compact" id="copy-account-id">复制编号</button>
+              <span class="message" id="copy-account-id-feedback" role="status"></span>
+            </div>
+            <div class="quota-stats-grid">
+              <div class="quota-stat-tile">
+                <span class="quota-stat-label">站点名额</span>
+                <strong class="quota-stat-value" id="account-sites-quota">0 / 0</strong>
+                <span class="hint" id="account-sites-remaining">剩余 0 站</span>
+              </div>
+              <div class="quota-stat-tile">
+                <div class="quota-stat-head">
+                  <span class="quota-stat-label">已用容量</span>
+                  <span class="status" id="account-accounting-badge" data-state="syncing" hidden>用量核算中</span>
+                </div>
+                <strong class="quota-stat-value" id="account-storage-used">0 B</strong>
+                <span class="hint" id="account-storage-limit">上限 未限制</span>
+              </div>
+              <div class="quota-stat-tile">
+                <span class="quota-stat-label">同步预留</span>
+                <strong class="quota-stat-value" id="account-storage-reserved">0 B</strong>
+                <span class="hint">正在核验中的候选版本</span>
+              </div>
+              <div class="quota-stat-tile">
+                <span class="quota-stat-label">剩余容量</span>
+                <strong class="quota-stat-value" id="account-storage-remaining">—</strong>
+                <span class="hint" id="account-storage-remaining-note">按唯一块去重计量</span>
+              </div>
+            </div>
+            <div class="storage-meter" id="account-storage-meter" hidden>
+              <div class="storage-meter-track" role="img" aria-label="账号存储容量使用比例">
+                <span class="storage-meter-used" id="account-storage-used-bar"></span>
+                <span class="storage-meter-reserved" id="account-storage-reserved-bar"></span>
+              </div>
+            </div>
+            <p class="hint" id="account-activation-reason" hidden></p>
+          </section>
           <section class="card" aria-labelledby="account-title">
             <h2 id="account-title">登录方式</h2>
             <p class="account-identity" id="account-identity" hidden></p>
@@ -506,6 +582,7 @@
         <section class="admin-panel" id="admin-panel" aria-label="超级管理员" hidden>
           <div class="site-detail-tabs admin-tabs" id="admin-tabs" role="tablist" aria-label="超级管理员分区">
             <button type="button" role="tab" id="admin-tab-overview" data-admin-tab="overview" aria-selected="true" aria-controls="admin-panel-overview">运营概览</button>
+            <button type="button" role="tab" id="admin-tab-activation" data-admin-tab="activation" aria-selected="false" aria-controls="admin-panel-activation">开通与额度</button>
             <button type="button" role="tab" id="admin-tab-brand" data-admin-tab="brand" aria-selected="false" aria-controls="admin-panel-brand">品牌外观</button>
             <button type="button" role="tab" id="admin-tab-social" data-admin-tab="social" aria-selected="false" aria-controls="admin-panel-social">社交登录</button>
           </div>
@@ -536,9 +613,128 @@
                   <p class="hint" id="activation-expiry"></p>
                 </div>
                 <p class="message" id="issue-message" role="status"></p>
+                <p class="hint" id="legacy-issuance-status" hidden></p>
                 <div class="actions">
                   <button type="button" class="compact" id="issue-code">生成开通码</button>
                   <a href="/activate" target="_blank" rel="noopener noreferrer">开通页</a>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section id="admin-panel-activation" data-admin-panel="activation" role="tabpanel" aria-labelledby="admin-tab-activation" hidden>
+            <div class="admin-activation-grid">
+              <section class="card" aria-labelledby="admin-policy-title">
+                <div class="list-heading">
+                  <div>
+                    <h2 id="admin-policy-title">全站开通与默认额度</h2>
+                    <p class="hint">控制自助开通开关、旧版开通码签发与默认站点/存储上限。</p>
+                  </div>
+                  <span class="status" id="admin-storage-enforcement-badge">检查中…</span>
+                </div>
+                <p class="hint" id="admin-storage-enforcement-hint"></p>
+                <form id="admin-activation-policy-form" class="admin-policy-form" autocomplete="off">
+                  <label class="switch-row">
+                    <span class="switch-copy">
+                      <strong>开启账号自助开通</strong>
+                      <small class="hint">关闭后新自助登记将被暂停，已登记站点不受影响。</small>
+                    </span>
+                    <input type="checkbox" role="switch" class="toggle-switch" id="policy-self-service">
+                  </label>
+                  <label class="switch-row">
+                    <span class="switch-copy">
+                      <strong>允许签发旧版开通码</strong>
+                      <small class="hint">关闭后无法签发新码，已签发且未过期的旧码仍可兑换。</small>
+                    </span>
+                    <input type="checkbox" role="switch" class="toggle-switch" id="policy-legacy-issuance">
+                  </label>
+                  <div class="admin-policy-fields">
+                    <div class="field">
+                      <label for="policy-default-sites">默认站点名额</label>
+                      <input id="policy-default-sites" type="number" min="0" max="10000" step="1" required>
+                      <p class="hint">每个获准账号默认可登记的站点数（0–10000）。</p>
+                    </div>
+                    <div class="field">
+                      <div class="label-row">
+                        <label for="policy-default-storage">默认存储上限（字节）</label>
+                        <span class="hint" id="policy-default-storage-preview">不限制</span>
+                      </div>
+                      <input id="policy-default-storage" type="text" inputmode="numeric" spellcheck="false" placeholder="留空表示不限制（null）">
+                      <p class="hint">单位为字节（Bytes），留空或填 null 表示不限制。</p>
+                    </div>
+                  </div>
+                  <div class="form-action-bar">
+                    <button type="submit" id="policy-save-btn">保存全站策略</button>
+                    <p class="message" id="admin-policy-message" role="status"></p>
+                  </div>
+                </form>
+              </section>
+
+              <section class="card" aria-labelledby="admin-account-override-title">
+                <div class="list-heading">
+                  <div>
+                    <h2 id="admin-account-override-title">按账号编号管理资格与额度</h2>
+                    <p class="hint">输入站主提供的账号编号，设置试点资格与个别限额。</p>
+                  </div>
+                </div>
+                <form id="admin-account-lookup-form" class="account-lookup-row" autocomplete="off">
+                  <div class="field">
+                    <label for="admin-lookup-account-id">账号编号</label>
+                    <input id="admin-lookup-account-id" type="text" required spellcheck="false" autocapitalize="none" placeholder="例如 EXAMPLEACCOUNTID">
+                  </div>
+                  <button type="submit" class="secondary" id="admin-lookup-btn">查询账号</button>
+                </form>
+                <p class="message" id="admin-account-lookup-message" role="status"></p>
+
+                <div id="admin-account-editor" hidden>
+                  <div class="admin-account-usage-summary" id="admin-account-usage-summary">
+                    <div class="quota-metric-inline">
+                      <span class="hint">当前生效站点</span>
+                      <strong id="admin-account-sites-usage">0 / 0</strong>
+                    </div>
+                    <div class="quota-metric-inline">
+                      <span class="hint">已用容量</span>
+                      <strong id="admin-account-storage-used">0 B</strong>
+                    </div>
+                    <div class="quota-metric-inline">
+                      <span class="hint">同步预留</span>
+                      <strong id="admin-account-storage-reserved">0 B</strong>
+                    </div>
+                    <div class="quota-metric-inline">
+                      <span class="hint">剩余容量</span>
+                      <strong id="admin-account-storage-remaining">—</strong>
+                    </div>
+                    <span class="status" id="admin-account-accounting-badge" data-state="syncing" hidden>用量核算中</span>
+                  </div>
+
+                  <form id="admin-account-override-form" class="admin-policy-form" autocomplete="off">
+                    <label class="switch-row">
+                      <span class="switch-copy">
+                        <strong>授予自助开通试点资格</strong>
+                        <small class="hint">允许该账号在自助开通开启时无需开通码直接登记站点。</small>
+                      </span>
+                      <input type="checkbox" role="switch" class="toggle-switch" id="override-eligible">
+                    </label>
+                    <div class="admin-policy-fields">
+                      <div class="field">
+                        <label for="override-site-limit">个别站点限额</label>
+                        <input id="override-site-limit" type="text" inputmode="numeric" spellcheck="false" placeholder="留空或填 null 继承默认值">
+                        <p class="hint">填 null 或留空时继承全站默认站点名额。</p>
+                      </div>
+                      <div class="field">
+                        <div class="label-row">
+                          <label for="override-storage-limit">个别存储上限（字节）</label>
+                          <span class="hint" id="override-storage-preview">继承默认值</span>
+                        </div>
+                        <input id="override-storage-limit" type="text" inputmode="numeric" spellcheck="false" placeholder="留空或填 null 继承默认值">
+                        <p class="hint">单位为字节（Bytes），填 null 或留空时继承全站默认值。</p>
+                      </div>
+                    </div>
+                    <div class="form-action-bar">
+                      <button type="submit" id="override-save-btn">保存账号设置</button>
+                      <p class="message" id="admin-account-save-message" role="status"></p>
+                    </div>
+                  </form>
                 </div>
               </section>
             </div>
@@ -750,8 +946,40 @@
         <div class="readiness">
           <h3 data-readiness-title></h3>
           <p data-readiness-text></p>
+          <div class="storage-alert" data-storage-alert hidden>
+            <strong data-storage-alert-title></strong>
+            <p data-storage-alert-desc></p>
+            <a class="button secondary compact" data-storage-fallback-link target="_blank" rel="noopener noreferrer" hidden>访问上一可用版本 →</a>
+          </div>
           <details data-sync-error hidden><summary>查看同步详情</summary><p data-last-error></p></details>
         </div>
+        <section class="site-storage-panel" data-site-storage-panel hidden>
+          <div class="site-storage-head">
+            <div class="quota-id-row">
+              <span class="hint">所属账号编号</span>
+              <code data-site-account-id>—</code>
+            </div>
+            <span class="status" data-site-accounting-badge data-state="syncing" hidden>用量核算中</span>
+          </div>
+          <div class="quota-stats-grid quota-stats-compact">
+            <div class="quota-stat-tile">
+              <span class="quota-stat-label">账号已用</span>
+              <strong class="quota-stat-value" data-account-used>—</strong>
+            </div>
+            <div class="quota-stat-tile">
+              <span class="quota-stat-label">同步预留</span>
+              <strong class="quota-stat-value" data-account-reserved>—</strong>
+            </div>
+            <div class="quota-stat-tile">
+              <span class="quota-stat-label">账号剩余</span>
+              <strong class="quota-stat-value" data-account-remaining>—</strong>
+            </div>
+            <div class="quota-stat-tile">
+              <span class="quota-stat-label">本站快照占用</span>
+              <strong class="quota-stat-value" data-site-used>—</strong>
+            </div>
+          </div>
+        </section>
         <dl class="site-data">
           <div>
             <dt>站点网址</dt>
@@ -953,7 +1181,7 @@
 
   <template id="snapshot-template">
     <li>
-      <div class="snapshot-version"><code data-version></code><span class="current-tag" data-active hidden>当前版本</span></div>
+      <div class="snapshot-version"><code data-version></code><span class="current-tag" data-active hidden>当前版本</span><span class="snapshot-bytes" data-snapshot-bytes hidden></span></div>
       <time data-verified-at></time>
       <div class="address-actions">
         <a data-version-link target="_blank" rel="noopener noreferrer">打开快照</a>
