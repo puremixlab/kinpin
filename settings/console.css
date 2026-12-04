@@ -2166,15 +2166,17 @@ select option { background: #0d121f; color: var(--ink); }
 }
 
 .account-quota-card {
+  grid-column: 1 / -1;
   display: grid;
   gap: 1rem;
 }
 .quota-stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: .75rem;
 }
 .quota-stat-tile {
+  min-width: 0;
   display: grid;
   gap: .24rem;
   align-content: start;
