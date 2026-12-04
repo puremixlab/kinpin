@@ -58,7 +58,7 @@ type activationSummary struct {
 }
 
 func defaultActivationPolicy() activationPolicy {
-	return activationPolicy{LegacyCodeIssuanceEnabled: true, DefaultSiteLimit: 1}
+	return activationPolicy{SelfServiceEnabled: true, LegacyCodeIssuanceEnabled: true, DefaultSiteLimit: 1}
 }
 
 func readActivationPolicy(row func(string, ...any) *sql.Row) (activationPolicy, error) {

@@ -208,7 +208,7 @@ Content-Type: application/json
 | 接口 | 请求与响应 |
 | --- | --- |
 | `GET /api/v1/admin/activation` | 返回 `selfServiceEnabled`、`legacyCodeIssuanceEnabled`、`defaultSiteLimit`、`defaultStorageLimitBytes` 和只读的 `storageEnforcementConfigured` |
-| `PUT /api/v1/admin/activation` | 提交上述四个可写字段并返回更新后的设置。默认自助关闭、旧码签发开启、1 个站点、存储上限暂为空 |
+| `PUT /api/v1/admin/activation` | 提交上述四个可写字段并返回更新后的设置。默认自助开启、旧码签发开启、1 个站点、存储上限暂为空。自助资格按试点名单判断，后台保存的开关优先 |
 | `GET /api/v1/admin/activation/accounts/{accountId}` | 返回 `accountId`、`overrides` 和计算后的 `activation` |
 | `PUT /api/v1/admin/activation/accounts/{accountId}` | 提交 `eligible`、`siteLimit`、`storageLimitBytes`。两个限额字段为 null 时继承全站默认值 |
 | `PUT /api/v1/admin/activation/sites/{slug}` | 提交 `{"accountId":"..."}`，为待归属站点指定计费账号。已有归属冲突时返回 `409 quota_owner_conflict` |

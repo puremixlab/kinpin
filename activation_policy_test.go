@@ -48,10 +48,15 @@ func TestSelfServiceActivationAPI(t *testing.T) {
 		}
 		return rec
 	}
+	defaults := require("GET", adminSettings, adminAuth, "", 200, "")
+	var defaultPolicy activationPolicy
+	if err := json.Unmarshal(defaults.Body.Bytes(), &defaultPolicy); err != nil || !defaultPolicy.SelfServiceEnabled {
+		t.Fatalf("expected self-service enabled by default: %s", defaults.Body)
+	}
 	account := require("GET", "/api/v1/account", walletAuth, "", 200, "")
 	var view accountView
 	if err := json.Unmarshal(account.Body.Bytes(), &view); err != nil || view.AccountID == "" || view.Activation == nil ||
-		view.Activation.SiteLimit != 1 || view.Activation.Reason != "self_service_disabled" {
+		view.Activation.SiteLimit != 1 || view.Activation.Reason != "activation_not_eligible" {
 		t.Fatalf("unexpected initial activation: %s", account.Body)
 	}
 	newToken := func(c string) string {
@@ -62,12 +67,14 @@ func TestSelfServiceActivationAPI(t *testing.T) {
 		return string(b)
 	}
 	policy := `{"selfServiceEnabled":true,"legacyCodeIssuanceEnabled":true,"defaultSiteLimit":1,"defaultStorageLimitBytes":null}`
-	require("POST", sites, walletAuth, reg("first", newToken("a")), 403, "self_service_disabled")
-	require("PUT", adminSettings, walletAuth, policy, 403, "")
-	require("PUT", adminSettings, adminAuth, policy, 200, "")
 	require("POST", sites, walletAuth, reg("first", newToken("a")), 403, "activation_not_eligible")
+	require("PUT", adminSettings, walletAuth, policy, 403, "")
+	paused := strings.Replace(policy, `"selfServiceEnabled":true`, `"selfServiceEnabled":false`, 1)
+	require("PUT", adminSettings, adminAuth, paused, 200, "")
 	accountPath := adminSettings + "/accounts/" + view.AccountID
 	require("PUT", accountPath, adminAuth, `{"eligible":true,"siteLimit":null,"storageLimitBytes":null}`, 200, "")
+	require("POST", sites, walletAuth, reg("first", newToken("a")), 403, "self_service_disabled")
+	require("PUT", adminSettings, adminAuth, policy, 200, "")
 	require("GET", adminSettings+"/accounts/missing", adminAuth, "", 404, "account_not_found")
 	codes := require("POST", sites+"/activation-codes", adminAuth, "", 201, "")
 	var invitation activationCode
