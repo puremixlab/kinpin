@@ -24,6 +24,7 @@ type kuboNode struct {
 	gatewayURL  *url.URL
 	gatewayHost string
 	client      *http.Client
+	storage     storageSyncConfig
 }
 
 func (k *kuboNode) swarmPeerID(ctx context.Context) (string, error) {
@@ -104,6 +105,10 @@ func (k *kuboNode) pinAndVerify(ctx context.Context, version snapshot) error {
 		return fmt.Errorf("Kubo found no local blocks for the snapshot")
 	}
 
+	return k.verifySnapshotIndex(ctx, version)
+}
+
+func (k *kuboNode) verifySnapshotIndex(ctx context.Context, version snapshot) error {
 	indexURL := *k.gatewayURL
 	indexURL.Path = path.Join(version.Path, "index.html")
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, indexURL.String(), nil)
@@ -131,26 +136,11 @@ func (k *kuboNode) pinAndVerify(ctx context.Context, version snapshot) error {
 }
 
 func (k *kuboNode) rpc(ctx context.Context, action string, query url.Values, result any) error {
-	endpoint := *k.rpcURL
-	endpoint.Path = "/api/v0/" + action
-	endpoint.RawQuery = query.Encode()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), nil)
+	response, err := k.storageRPC(ctx, action, query, nil, "")
 	if err != nil {
 		return err
 	}
-	response, err := k.client.Do(request)
-	if err != nil {
-		return fmt.Errorf("%s: %w", action, err)
-	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		var details struct{ Message string }
-		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&details)
-		if details.Message != "" {
-			return fmt.Errorf("%s: %s", action, details.Message)
-		}
-		return fmt.Errorf("%s: HTTP %d", action, response.StatusCode)
-	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(result); err != nil {
 		return fmt.Errorf("%s: decode Kubo response: %w", action, err)
 	}

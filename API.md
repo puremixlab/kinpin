@@ -14,7 +14,7 @@ ethna.me 的生产实例使用 `https://pin.ethna.me`。站点的托管和快照
 
 - 服务端的 `KINPAGE_HOSTING_TOKEN` 是管理员令牌，允许登记站点、管理全部站点、签发开通码和发放客户令牌。
 - 客户令牌只允许读取、同步和配置获授权的一个站点。浏览器设置页和 Kinpage 都可以使用该令牌。
-- 钱包会话可以管理该地址关联的站点。开通新站点还需提供有效的开通码。
+- 钱包会话可以管理该账号关联的站点。登记新站点使用账号自助额度或有效开通码。
 
 ## 文章评论
 
@@ -53,7 +53,7 @@ Telegram 向 `POST /api/v1/integrations/telegram/webhook/{slug}/{botId}` 投递�
 | 方法和路径 | 成功响应 | 功能 |
 | --- | --- | --- |
 | `GET /healthz` | `200`，`{"status":"ok"}` | 确认 HTTP 服务可达，无需令牌 |
-| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员或已登录且持有开通码的客户登记一个站点 |
+| `POST /api/v1/sites` | `201` 或 `200`，站点对象 | 管理员、获准自助的账号或持有效开通码的已登录账号登记站点 |
 | `POST /api/v1/sites/activation-codes` | `201`，开通码和有效期 | 管理员签发一个开通码 |
 | `POST /api/v1/sites/wallet/challenge` | `200`，消息和验签凭据 | 获取一次性钱包登录挑战 |
 | `POST /api/v1/sites/wallet/verify` | `200`，地址和会话令牌 | 提交钱包签名 |
@@ -158,6 +158,66 @@ Content-Type: application/json
 | `DELETE /api/v1/account/identities/{provider}` | 解除 `wallet`、`github` 或 `google` 登录方式，成功返回 `204` |
 
 当另一种登录方式已有 Kinpin 账号时，须在发起签名或授权前确认合并，并传入 `merge: true`。验证成功后，双方原有的站点权限合并。每个账号可关联一个钱包和每个平台的一个身份。已有账号或同类身份发生冲突时，返回 `account_merge_required` 或 `account_provider_conflict`。解除关联后，站点授权留在原账号。删除最后一种方式时返回 `409 last_login_method`。
+
+## 自助登记与存储额度
+
+### 站主
+
+`GET /api/v1/account` 同时返回 `accountId` 和 `activation`。账号编号可交给管理员加入试点名单。浏览器沿用现有登录和请求头。
+
+```json
+{
+  "accountId": "EXAMPLEACCOUNTID",
+  "activation": {
+    "eligible": true,
+    "canRegister": true,
+    "siteLimit": 1,
+    "usedSites": 0,
+    "remainingSites": 1,
+    "storage": {
+      "limitBytes": 1073741824,
+      "usedBytes": 0,
+      "reservedBytes": 0,
+      "remainingBytes": 1073741824,
+      "accountingPending": false
+    }
+  }
+}
+```
+
+`canRegister` 为 false 时，`reason` 可为 `self_service_disabled`、`activation_not_eligible` 或 `site_quota_exceeded`。首次获准后使用现有 `POST /api/v1/sites`，请求体包含 `slug`、`source` 和由表单生成的 `token`。自助请求省略 `activationCode`。首次登记成功返回 `201`，重复提交同一账号、规范化来源、标识及令牌返回 `200`。重试应复用原令牌。登记后进入站点详情，站点令牌仍从 `GET /api/v1/sites/{slug}/access` 获取。
+
+`limitBytes: null` 表示账号尚未配置存储上限。历史快照待计量时，`accountingPending` 为 true，`usedBytes` 为已经完成计量的用量，`remainingBytes` 为 null。账号用量在各站点和保留快照之间按块去重，包含删站后仍保留的内容。
+
+`GET /api/v1/sites/{slug}/storage` 返回该站点的 `usedBytes`、`accountingPending` 和 `snapshots`。每个快照包含 `id`、`cid` 和 `bytes`。待计量的快照返回 `bytes: null`。站点用量以该站点历史快照所使用的唯一块计算。跨站点共享的块在账号总量中只记一次。
+
+同步由原有后台任务执行。同步结果可通过 `GET /api/v1/sites/{slug}` 读取。 `lastErrorCode` 的容量相关取值如下。
+
+| 错误码 | 界面提示 |
+| --- | --- |
+| `storage_quota_exceeded` | 账号存储容量不足 |
+| `storage_transfer_limit` | 此版本超过单次拉取限制 |
+| `storage_node_capacity` | 托管节点剩余容量不足 |
+| `storage_quota_unavailable` | 限额同步暂不可用，请联系管理员 |
+| `storage_accounting_pending` | 既有快照正在等待完整的用量核算 |
+
+容量不足时，已核验版本继续访问。同步请求仍返回 `202` 表示已排队，随后读取站点详情查看结果。删站点立即返还站点名额，保留的固定内容仍计入存储。
+
+### 超级管理员
+
+| 接口 | 请求与响应 |
+| --- | --- |
+| `GET /api/v1/admin/activation` | 返回 `selfServiceEnabled`、`legacyCodeIssuanceEnabled`、`defaultSiteLimit`、`defaultStorageLimitBytes` 和只读的 `storageEnforcementConfigured` |
+| `PUT /api/v1/admin/activation` | 提交上述四个可写字段并返回更新后的设置。默认自助开启、旧码签发开启、1 个站点、存储上限暂为空。自助资格按试点名单判断，后台保存的开关优先 |
+| `GET /api/v1/admin/activation/accounts/{accountId}` | 返回 `accountId`、`overrides` 和计算后的 `activation` |
+| `PUT /api/v1/admin/activation/accounts/{accountId}` | 提交 `eligible`、`siteLimit`、`storageLimitBytes`。两个限额字段为 null 时继承全站默认值 |
+| `PUT /api/v1/admin/activation/sites/{slug}` | 提交 `{"accountId":"..."}`，为待归属站点指定计费账号。已有归属冲突时返回 `409 quota_owner_conflict` |
+
+站点额度和容量均可设为 0。容量输入单位为字节。表单应把读取时得到的 `storageEnforcementConfigured` 用于提示配置状态。关闭 `legacyCodeIssuanceEnabled` 后，签发接口返回 `410 activation_code_issuance_disabled`。已签发的有效开通码继续按原规则兑换。
+
+账号存储限制使用单独的私有 Kubo 暂存节点。服务配置提供 `KINPIN_STORAGE_STAGE_RPC`、`KINPIN_STORAGE_MAX_REPO_BYTES`、可选的 `KINPIN_STORAGE_MAX_TRANSFER_BYTES`（默认 64 MiB）及 `KINPIN_STORAGE_SCRATCH_DIR`。暂存节点需能读取发布源，并使用自身受限的存储卷。配置完成后，所有站点的同步都会检查主节点的实际仓库大小和预计导入空间。设置账号上限的站点同时检查账号容量。配置缺失时，受容量管理的账号会收到 `storage_quota_unavailable`。[Kubo RPC](https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-dag-import)
+
+当前管理页面可围绕试点名单、额度、用量和同步结果接入。额度模板与快照清理在方案的后续功能中。
 
 ## 检查更新与读取状态
 

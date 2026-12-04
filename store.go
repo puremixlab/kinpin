@@ -134,7 +134,7 @@ func (s *siteStore) redeem(slug, source string, access siteAccess, activationID 
 		return site{}, false, err
 	}
 	entry := site{
-		Slug: slug, Source: source, AccountIDs: []string{accountID}, ActivationID: activationID,
+		Slug: slug, Source: source, AccountIDs: []string{accountID}, ActivationID: activationID, QuotaAccountID: accountID,
 		TokenHash: token.hash, TokenCiphertext: token.ciphertext,
 		SourceRevision: rand.Text(), Snapshots: []snapshot{},
 	}
@@ -156,6 +156,7 @@ func (s *siteStore) saveSync(entry site) error {
 	current.LastChecked = entry.LastChecked
 	current.Observed = entry.Observed
 	current.LastError = entry.LastError
+	current.LastErrorCode = entry.LastErrorCode
 	return s.saveLocked(current)
 }
 
@@ -292,6 +293,7 @@ func (s *siteStore) updateSettings(slug string, changes siteSettingsUpdate, ensG
 		entry.LastChecked = nil
 		entry.Observed = ""
 		entry.LastError = ""
+		entry.LastErrorCode = ""
 	}
 	entry.DisplayName = name
 	entry.GatewayEnabled = enabled
@@ -313,6 +315,13 @@ func (s *siteStore) deleteSite(slug string) error {
 	if entry.ActivationID != "" {
 		if _, err := tx.Exec("INSERT INTO deleted_site_activations (id) VALUES (?) ON CONFLICT (id) DO NOTHING", entry.ActivationID); err != nil {
 			return err
+		}
+	}
+	if owner := entry.quotaAccount(); owner != "" {
+		for _, snap := range entry.Snapshots {
+			if err := upsertStorageRoot(tx.Exec, owner, storageRootKey(snap.CID), storageUnmeasured); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.Exec("DELETE FROM sites WHERE slug = ?", slug); err != nil {
@@ -383,6 +392,12 @@ func (s *siteStore) hasSavedSiteTokens() bool {
 }
 
 func (s *siteStore) saveLocked(entry site) error {
+	if entry.QuotaAccountID == "" {
+		entry.QuotaAccountID = s.sites[entry.Slug].quotaAccount()
+		if entry.QuotaAccountID == "" {
+			entry.QuotaAccountID = entry.quotaAccount()
+		}
+	}
 	if err := saveSQLiteSite(s.db.Exec, entry); err != nil {
 		return err
 	}

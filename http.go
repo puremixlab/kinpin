@@ -58,6 +58,7 @@ type siteView struct {
 	LastChecked             *time.Time         `json:"lastChecked,omitempty"`
 	Observed                string             `json:"observed,omitempty"`
 	LastError               string             `json:"lastError,omitempty"`
+	LastErrorCode           string             `json:"lastErrorCode,omitempty"`
 	Current                 *snapshotView      `json:"current,omitempty"`
 	Snapshots               []snapshotView     `json:"snapshots"`
 }
@@ -125,6 +126,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	s.admin.HandleFunc("POST /api/v1/sites/wallet/challenge", s.issueWalletChallenge)
 	s.admin.HandleFunc("POST /api/v1/sites/wallet/verify", s.verifyWalletChallenge)
 	s.admin.HandleFunc("GET /api/v1/sites/{slug}", s.getSite)
+	s.admin.HandleFunc("GET /api/v1/sites/{slug}/storage", s.getSiteStorage)
 	s.admin.HandleFunc(deleteSitePattern, s.deleteSite)
 	s.admin.HandleFunc("POST /api/v1/sites/{slug}/sync", s.syncSite)
 	s.admin.HandleFunc("PUT /api/v1/sites/{slug}/settings", s.updateSettings)
@@ -139,6 +141,7 @@ func newHandler(cfg config, store *siteStore, tracker *tracker, transport http.R
 	}
 	s.registerSocial()
 	s.registerAccount()
+	s.registerActivationPolicy()
 	s.registerAdminAuth()
 	return s
 }
@@ -361,10 +364,10 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 		var activationID string
 		if input.ActivationCode != nil {
 			activationID = s.cfg.activationID(*input.ActivationCode, time.Now())
-		}
-		if activationID == "" {
-			writeErrorCode(w, http.StatusBadRequest, "invalid_activation", "activation code is invalid or expired")
-			return
+			if activationID == "" {
+				writeErrorCode(w, http.StatusBadRequest, "invalid_activation", "activation code is invalid or expired")
+				return
+			}
 		}
 		if input.Token == nil {
 			writeError(w, http.StatusBadRequest, "a site token is required for customer activation")
@@ -375,7 +378,16 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "use kp_ followed by 32 random bytes encoded as base64url")
 			return
 		}
-		entry, created, err = s.store.redeem(input.Slug, source, access, activationID, s.protectSiteToken(input.Slug, hash, *input.Token))
+		token := s.protectSiteToken(input.Slug, hash, *input.Token)
+		if activationID != "" {
+			entry, created, err = s.store.redeem(input.Slug, source, access, activationID, token)
+		} else {
+			if token.ciphertext == "" {
+				writeErrorCode(w, http.StatusServiceUnavailable, "site_token_storage_unavailable", "site token storage is unavailable")
+				return
+			}
+			entry, created, err = s.store.registerSelfService(input.Slug, source, access.loginIdentity(), token)
+		}
 	}
 	switch {
 	case errors.Is(err, errSlugReserved):
@@ -383,6 +395,15 @@ func (s *hostingHandler) registerSite(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, errSlugTaken):
 		writeErrorCode(w, http.StatusConflict, "slug_taken", "slug is already registered")
+		return
+	case errors.Is(err, errSelfServiceDisabled):
+		writeErrorCode(w, http.StatusForbidden, "self_service_disabled", err.Error())
+		return
+	case errors.Is(err, errAccountNotEligible):
+		writeErrorCode(w, http.StatusForbidden, "activation_not_eligible", err.Error())
+		return
+	case errors.Is(err, errSiteQuotaExceeded):
+		writeErrorCode(w, http.StatusConflict, "site_quota_exceeded", err.Error())
 		return
 	case errors.Is(err, errCodeUsed):
 		writeErrorCode(w, http.StatusConflict, "activation_used", err.Error())
@@ -410,6 +431,20 @@ func (s *hostingHandler) getSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.view(entry))
+}
+
+func (s *hostingHandler) getSiteStorage(w http.ResponseWriter, r *http.Request) {
+	entry, ok := s.visibleSite(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "site not found")
+		return
+	}
+	usage, err := s.store.siteStorage(entry)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read site storage")
+		return
+	}
+	writeJSON(w, http.StatusOK, usage)
 }
 
 func (s *hostingHandler) deleteSite(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +588,7 @@ func (s *hostingHandler) view(entry site) siteView {
 		TelegramReviewAvailable: s.telegram != nil,
 		Slug:                    entry.Slug, DisplayName: entry.DisplayName, Source: entry.Source, Revision: entry.SourceRevision,
 		Status: "pending", URL: s.siteURL(entry.Slug), SwarmPeerID: s.swarmPeerID,
-		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError,
+		LastChecked: entry.LastChecked, Observed: entry.Observed, LastError: entry.LastError, LastErrorCode: entry.LastErrorCode,
 		Snapshots: make([]snapshotView, 0, len(entry.Snapshots)),
 	}
 	if len(entry.Comments) > 0 {

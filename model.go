@@ -50,12 +50,14 @@ type site struct {
 	TokenHash       string            `json:"tokenHash,omitempty"`
 	TokenCiphertext string            `json:"tokenCiphertext,omitempty"`
 	ActivationID    string            `json:"activationId,omitempty"`
+	QuotaAccountID  string            `json:"quotaAccountId,omitempty"`
 	AccountIDs      []string          `json:"accountIds,omitempty"`
 	Wallet          string            `json:"wallet,omitempty"`
 	SocialAccounts  map[string]string `json:"socialAccounts,omitempty"`
 	LastChecked     *time.Time        `json:"lastChecked,omitempty"`
 	Observed        string            `json:"observed,omitempty"`
 	LastError       string            `json:"lastError,omitempty"`
+	LastErrorCode   string            `json:"lastErrorCode,omitempty"`
 	Snapshots       []snapshot        `json:"snapshots"`
 }
 

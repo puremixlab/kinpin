@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -64,7 +65,11 @@ func (s *hostingHandler) createActivation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusForbidden, "administrator access required")
 		return
 	}
-	issued, err := s.cfg.issueActivation(time.Now())
+	issued, err := s.issueActivationCode()
+	if errors.Is(err, errLegacyCodeIssuanceDisabled) {
+		writeErrorCode(w, http.StatusGone, "activation_code_issuance_disabled", err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not issue activation code")
 		return
